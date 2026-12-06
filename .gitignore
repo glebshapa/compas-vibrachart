@@ -1,0 +1,7 @@
+.DS_Store
+*.tmp
+*.vcb
+*.swp
+*~
+dist/
+__pycache__/
