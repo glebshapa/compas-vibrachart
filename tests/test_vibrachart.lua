@@ -454,7 +454,7 @@ end
 -- ============================================================================
 -- TEST 1: Registration, define(), and UTF-8 safe truncation
 -- ============================================================================
-print("[1/10] Testing plugin.define, registration & UTF-8 truncation...")
+print("[1/11] Testing plugin.define, registration & UTF-8 truncation...")
 assert_eq(Mock.defined.id, "glebshapa.vibrachart", "plugin id")
 assert_eq(Mock.defined.api_min, 19, "api_min")
 assert_eq(#Mock.registered_items, 1, "music entry registered")
@@ -470,7 +470,7 @@ end
 -- ============================================================================
 -- TEST 2: Binary Insertion Accuracy & Efficiency (N = 20, 50, 150)
 -- ============================================================================
-print("[2/10] Testing binary insertion accuracy & question budget (N=20, 50, 150)...")
+print("[2/11] Testing binary insertion accuracy & question budget (N=20, 50, 150)...")
 math.randomseed(12345)
 
 local function run_oracle_build(n, accuracy_mode, star_prior)
@@ -529,7 +529,7 @@ assert_true(c50_bal >= c20_fast, "balanced mode should yield high confidence")
 -- ============================================================================
 -- TEST 3: Incremental Addition (+5 new tracks) & Pause/Resume Mid-Insertion & Undo
 -- ============================================================================
-print("[3/10] Testing incremental new tracks, pause/resume mid-insertion & Undo...")
+print("[3/11] Testing incremental new tracks, pause/resume mid-insertion & Undo...")
 run_oracle_build(100, "fast", false)
 local songs_105 = seed_tracks(105)
 local sync_res = M.Engine.sync_source_songs(songs_105, "test:105")
@@ -598,7 +598,7 @@ assert_eq(#M.State.ranked, 100, "ranked shrunk to 100")
 -- ============================================================================
 -- TEST 4: Cycle Detection (A > B > C > A) & Native Order Editor Resolution UI
 -- ============================================================================
-print("[4/10] Testing cycle detection (A > B > C > A) & UI conflict resolution...")
+print("[4/11] Testing cycle detection (A > B > C > A) & UI conflict resolution...")
 M.Storage.reset_all()
 Mock.list_stack = {}
 Mock.max_list_stack_depth = 0
@@ -669,21 +669,64 @@ for i = 1, #sccs do
 end
 
 -- ============================================================================
--- TEST 5: Calibration Pair Selector, Reminders & Noisy-User Stress Test
+-- TEST 5: Full-Chart Calibration Coverage, No Reminders & Noisy Stress Test
 -- ============================================================================
-print("[5/10] Testing calibration pair selection, reminders & noisy user stress test...")
-run_oracle_build(40, "balanced", true)
--- Simulate 10 days ago -> calibration should be due!
-M.State.stats.last_calib_ts = os.time() - 10 * 86400
-assert_true(M.Engine.calibration_due(), "calibration should be due after 10 days")
+print("[5/11] Testing full-chart calibration coverage, no reminders & noisy stress test...")
+run_oracle_build(100, "balanced", true)
+
+-- Verify calibration reminders are completely removed!
+assert_true(M.Engine.calibration_due == nil, "calibration_due reminder logic must be removed")
+M.State.stats.last_calib_ts = os.time() - 30 * 86400
+Mock.list_stack = {}
+M.show_hub(false)
+local hub_items_check = Mock.top_list().items
+assert_true(hub_items_check[1].label:find("Топ готов", 1, true) ~= nil,
+    "Hub banner should show completed top, never a calibration reminder: " .. hub_items_check[1].label)
+for i = 1, #hub_items_check do
+    assert_true(hub_items_check[i].label:find("Пора откалибровать", 1, true) == nil,
+        "Hub must not contain calibration reminder text")
+end
+
+-- Verify a 15-duel calibration on 100 tracks covers ALL 5 chart zones evenly (3 per zone)!
+do
+    local zone_hits = { 0, 0, 0, 0, 0 }
+    local s_cov = {
+        mode = "calibrate", limit = 15,
+        done = 0, confirmed = 0, changed = 0,
+        asked_pairs = {}, seen_counts = {}, zone_counts = {},
+    }
+    M.Runtime.session = s_cov
+    local p = M.Engine.next_pair(s_cov)
+    local cnt = 0
+    while p do
+        cnt = cnt + 1
+        local rm = {}
+        for idx, id in ipairs(M.State.ranked) do rm[id] = idx end
+        local lo_r = math.min(rm[p.a], rm[p.b])
+        local z = math.min(5, math.floor((lo_r - 1) / 20) + 1)
+        zone_hits[z] = zone_hits[z] + 1
+        local choice = (tonumber(p.a) < tonumber(p.b)) and "a" or "b"
+        M.Engine.submit_answer(s_cov, choice)
+        p = M.Engine.next_pair(s_cov)
+    end
+    assert_eq(cnt, 15, "15 calibration duels run")
+    for z = 1, 5 do
+        assert_true(zone_hits[z] >= 2,
+            string.format("zone %d (#%d-#%d) should get balanced calibration duels, got %d",
+                z, (z - 1) * 20 + 1, z * 20, zone_hits[z]))
+    end
+    print(string.format("      Full-chart 100-track calibration zone spread: [%d, %d, %d, %d, %d]",
+        zone_hits[1], zone_hits[2], zone_hits[3], zone_hits[4], zone_hits[5]))
+end
 
 -- Run 3 consecutive 15-duel calibration sessions with 15% noisy/contradictory user answers!
+run_oracle_build(40, "balanced", true)
 local total_conflicts = 0
 for round = 1, 3 do
     local s = {
         mode = "calibrate", limit = 15,
         done = 0, confirmed = 0, changed = 0,
-        asked_pairs = {}, seen_counts = {},
+        asked_pairs = {}, seen_counts = {}, zone_counts = {},
     }
     M.Runtime.session = s
     local seen_pairs = {}
@@ -721,7 +764,7 @@ print(string.format("      3x15 noisy calibration rounds passed (%d cycles clean
 -- ============================================================================
 -- TEST 6: Binary tagcache reader (sync small DB + async chunked 5,500-track DB)
 -- ============================================================================
-print("[6/10] Testing binary tagcache reader (sync + async chunked 5,500 tracks)...")
+print("[6/11] Testing binary tagcache reader (sync + async chunked 5,500 tracks)...")
 M.Storage.reset_all()
 M.State.settings.min_stars = 3
 Mock.library_songs = {}
@@ -785,7 +828,7 @@ assert_eq(async_res.total, big_expected, "async chunked scan found all " .. big_
 -- ============================================================================
 -- TEST 7: Inline Preview Playback + Track-Started Auto-Seek
 -- ============================================================================
-print("[7/10] Testing inline preview playback (open_player=false + auto-seek)...")
+print("[7/11] Testing inline preview playback (open_player=false + auto-seek)...")
 M.State.settings.preview_offset_pct = 25
 M.Playback.toggle_preview(M.State.unranked[1])
 assert_true(Mock.playing, "preview started playing")
@@ -797,7 +840,7 @@ assert_true(not Mock.playing, "second toggle pauses preview")
 -- ============================================================================
 -- TEST 8: SD Backup/Restore, M3U Export & Pagination (> 500 tracks)
 -- ============================================================================
-print("[8/10] Testing SD backup/restore, M3U export & 620-track pagination...")
+print("[8/11] Testing SD backup/restore, M3U export & 620-track pagination...")
 M.Storage.reset_all()
 local songs_620 = seed_tracks(620)
 M.Engine.sync_source_songs(songs_620, "test:620")
@@ -838,7 +881,7 @@ assert_true(M.Graph.get_edge("1", "2") ~= nil, "restored comparison edges")
 -- ============================================================================
 -- TEST 9: Playlist Fallback Source Mode
 -- ============================================================================
-print("[9/10] Testing .m3u playlist fallback source mode...")
+print("[9/11] Testing .m3u playlist fallback source mode...")
 M.Storage.reset_all()
 local pl_path = TMP_SD .. "/Playlists/FavoritesMix.m3u"
 Mock.playlists[pl_path] = {
@@ -855,7 +898,7 @@ assert_eq(pl_res.total, 3, "playlist source loaded 3 tracks")
 -- ============================================================================
 -- TEST 10: Settings Screen, Track Context Menu (on_hold) & About Stats
 -- ============================================================================
-print("[10/10] Testing settings screen, track context menu (on_hold) & stats...")
+print("[10/11] Testing settings screen, track context menu (on_hold) & stats...")
 M.Storage.reset_all()
 M.State.settings.source_mode = "top_rated"
 local s10 = seed_tracks(10)
@@ -866,13 +909,14 @@ M.Graph.record_edge("1", "2", "insert", os.time())
 
 Mock.list_stack = {}
 M.show_hub(false)
--- Open Settings screen and validate every row label fits CompásOS 95-byte limit!
+-- Open Settings screen and validate every row label fits CompásOS 95-byte limit & no reminder setting!
 M.show_settings_screen(false)
 assert_true(Mock.last_settings ~= nil, "settings screen opened")
 for i = 1, #Mock.last_settings.items do
     local it = Mock.last_settings.items[i]
     assert_true(#it.label <= 95, "settings row " .. i .. " label <= 95 bytes: " .. #it.label)
     assert_true(utf8.len(it.label) ~= nil, "settings row " .. i .. " valid UTF-8")
+    assert_true(it.label:find("Напоминать", 1, true) == nil, "no calibration reminder row in settings")
 end
 
 -- Long-press ranked track #2 on Hub -> context menu opens
@@ -887,12 +931,127 @@ for i = 1, #top_hub.items do
 end
 assert_true(row2_idx ~= nil, "found #2 track row on Hub")
 top_hub.on_hold(row2_idx)
-assert_true(Mock.menu ~= nil and #Mock.menu.items == 5, "context menu opened with 5 actions")
--- Choose action 4 ("Track duel history")
-Mock.menu.on_select(4)
+assert_true(Mock.menu ~= nil and #Mock.menu.items == 6, "context menu opened with 6 actions")
+-- Choose action 5 ("Track duel history")
+Mock.menu.on_select(5)
 assert_true(Mock.last_text_view ~= nil and Mock.last_text_view.text:find("Трек 002", 1, true) ~= nil,
     "track history text_view displayed")
 
+-- ============================================================================
+-- TEST 11: Manual Drag-and-Drop Editing (<=24 & >24), Jump-to-Rank & Auto-Backup
+-- ============================================================================
+print("[11/11] Testing manual drag-and-drop editing, jump-to-rank & auto SD backup...")
+
+-- Case A: Small chart (10 tracks <= 24) opens native show_order_editor directly from Hub!
+Mock.list_stack = {}
+Mock.order_editor = nil
+M.Storage.reset_all()
+local s10_edit = seed_tracks(10)
+M.Engine.sync_source_songs(s10_edit, "test:edit10")
+M.State.ranked = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" }
+M.State.unranked = {}
+for i = 1, 9 do M.Graph.record_edge(tostring(i), tostring(i + 1), "insert", 1000) end
+M.Graph.record_edge("2", "8", "insert", 1000) -- will invert when #8 moves to #2!
+
+M.show_hub(false)
+local edit_row = nil
+for i = 1, #Mock.top_list().items do
+    if Mock.top_list().items[i].label:find("Редактировать топ", 1, true) then
+        edit_row = i
+        break
+    end
+end
+assert_true(edit_row ~= nil, "Edit Top button visible on Hub")
+Mock.top_list().on_select(edit_row)
+assert_true(Mock.order_editor ~= nil, "<=24 chart opens native show_order_editor directly")
+assert_eq(#Mock.order_editor.items, 10, "all 10 tracks loaded in drag editor")
+
+-- Simulate dragging track #8 up to #2!
+local dragged10 = {
+    { key = "1", visible = true }, { key = "8", visible = true }, { key = "2", visible = true },
+    { key = "3", visible = true }, { key = "4", visible = true }, { key = "5", visible = true },
+    { key = "6", visible = true }, { key = "7", visible = true }, { key = "9", visible = true },
+    { key = "10", visible = true },
+}
+Mock.order_editor.on_change(dragged10)
+assert_eq(M.State.ranked[2], "8", "track #8 dragged to #2")
+assert_eq(M.State.ranked[3], "2", "old #2 shifted to #3")
+-- Edge 2->8 MUST have been flipped to 8->2 (no reversed edge / no cycle)!
+local e28 = M.Graph.get_edge("2", "8")
+assert_true(e28 ~= nil and e28.w == "8" and e28.l == "2", "contradicting edge 2->8 flipped to 8->2")
+-- Verify ZERO cycles in graph!
+do
+    local set10 = {}
+    for _, id in ipairs(M.State.ranked) do set10[id] = true end
+    local sccs10 = M.Graph.tarjan_scc(M.State.ranked, M.Graph.build_adj(set10))
+    for i = 1, #sccs10 do assert_eq(#sccs10[i], 1, "no cycles after drag edit") end
+end
+-- Press Back from order editor -> Hub auto-refreshes!
+Mock.pop_screen()
+Mock.tick_intervals()
+assert_true(Mock.top_list().items[#Mock.top_list().items - 8].label:find("#2  Трек 008", 1, true) ~= nil,
+    "Hub auto-refreshed to show #2 Трек 008")
+
+-- Case B: Large chart (50 tracks > 24) uses overlapping 24-track drag windows + Move Track UI!
+Mock.list_stack = {}
+Mock.order_editor = nil
+M.Storage.reset_all()
+local s50_edit = seed_tracks(50)
+M.Engine.sync_source_songs(s50_edit, "test:edit50")
+M.State.ranked = {}
+for i = 1, 50 do
+    M.State.ranked[i] = tostring(i)
+    if i > 1 then M.Graph.record_edge(tostring(i - 1), tostring(i), "insert", 1000) end
+end
+M.State.unranked = {}
+M.Graph.record_edge("3", "45", "insert", 1000)
+
+local wins50 = M.compute_edit_windows(50)
+assert_eq(#wins50, 3, "50 tracks -> 3 overlapping 24-track windows")
+assert_eq(wins50[1].lo, 1, "w1 lo=1"); assert_eq(wins50[1].hi, 24, "w1 hi=24")
+assert_eq(wins50[2].lo, 21, "w2 lo=21 (4-track overlap)"); assert_eq(wins50[2].hi, 44, "w2 hi=44")
+assert_eq(wins50[3].lo, 41, "w3 lo=41 (4-track overlap)"); assert_eq(wins50[3].hi, 50, "w3 hi=50")
+
+M.show_hub(false)
+M.open_edit_top()
+assert_eq(#Mock.list_stack, 2, "Edit Top screen at depth 2")
+-- Row 3 is window #21-#44
+Mock.top_list().on_select(3)
+assert_true(Mock.order_editor ~= nil and #Mock.order_editor.items == 24, "window #21-#44 opened 24-item drag editor")
+-- Swap first two items in #21-#44 (#21 <-> #22)
+local dragged24 = {}
+for i = 1, 24 do dragged24[i] = { key = Mock.order_editor.items[i].key, visible = true } end
+dragged24[1], dragged24[2] = dragged24[2], dragged24[1]
+Mock.order_editor.on_change(dragged24)
+assert_eq(M.State.ranked[21], "22", "window drag swapped #21 and #22")
+assert_eq(M.State.ranked[22], "21", "window drag swapped #22 and #21")
+Mock.pop_screen()
+Mock.tick_intervals()
+assert_true(Mock.top_list().items[3].label:find("Трек 022", 1, true) ~= nil, "Edit Top refreshed after drag")
+
+-- Jump-to-Rank via UI: Row 1 ("Move a track to any position...") -> pick #45 -> Move to #1!
+Mock.top_list().on_select(1)
+assert_eq(#Mock.list_stack, 3, "Move track picker at depth 3 (within 4 limit)")
+Mock.top_list().on_select(45) -- track #45
+assert_true(Mock.menu ~= nil, "Move track action menu opened")
+Mock.menu.on_select(2) -- "⬆ Move to #1 (top)"
+assert_eq(M.State.ranked[1], "45", "track #45 jumped to #1")
+assert_eq(#Mock.list_stack, 3, "stack depth stayed at 3 (refreshed in-place!)")
+local e345 = M.Graph.get_edge("3", "45")
+assert_true(e345 ~= nil and e345.w == "45" and e345.l == "3", "stale edge 3->45 flipped to 45->3")
+Mock.pop_screen() -- back to Edit Top
+Mock.tick_intervals()
+Mock.pop_screen() -- back to Hub
+Mock.tick_intervals()
+assert_true(Mock.top_list().items[7].label:find("#1  Трек 045", 1, true) ~= nil, "Hub refreshed to show #1 Трек 045")
+
+-- Case C: Auto SD backup on load when backup.vcb does not exist yet!
+os.remove(M.Storage.backup_path())
+assert_true(not M.Storage.backup_exists(), "backup file removed")
+M.State.loaded = false
+assert_true(M.Storage.load(), "reloaded state from storage")
+assert_true(M.Storage.backup_exists(), "Storage.load() automatically created backup.vcb on SD card!")
+
 -- Clean up temp dir
 os.execute("rm -rf " .. TMP_SD)
-print("ALL 10 TEST SUITES PASSED! (Max show_list stack depth observed: " .. Mock.max_list_stack_depth .. "/4)")
+print("ALL 11 TEST SUITES PASSED! (Max show_list stack depth observed: " .. Mock.max_list_stack_depth .. "/4)")

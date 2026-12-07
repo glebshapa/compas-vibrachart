@@ -1,7 +1,7 @@
 plugin.define({
     id = "glebshapa.vibrachart",
     name = "VibraChart",
-    version = "1.0.0",
+    version = "1.1.0",
     api_min = 19,
 })
 
@@ -16,10 +16,11 @@ plugin.define({
 --      (Fast / Balanced / Thorough) with targeted transitivity verification.
 --   3. Cycle / non-transitivity detection (A > B > C > A) via BFS + Tarjan SCC
 --      with explicit manual ordering through native plugin.show_order_editor().
---   4. Periodic short calibration sessions (10–20 comparisons) using
---      information-gain pair selection (top-weighted, close ranks, staleness).
---   5. One-tap sync for newly rated / unranked tracks, inline audio preview
---      without leaving the screen, M3U playlist export, and SD-card backup.
+--   4. On-demand short calibration sessions (10–20 comparisons) using
+--      stratified full-chart pair selection across all rank zones.
+--   5. Direct drag-and-drop chart editing (overlapping 24-track windows and
+--      quick jump-to-rank), one-tap sync for newly rated / unranked tracks,
+--      inline audio preview, M3U playlist export, and automatic SD backup.
 -- ============================================================================
 
 -- ---- Localization (RU / EN via API 19 plugin.tr) ---------------------------
@@ -33,8 +34,24 @@ local T = {
         ["Continue Top (%d left, ~%d duels)"] = "Продолжить топ (осталось %d, ~%d вопр.)",
         ["Rank %d new tracks (~%d duels)"] = "Оценить новые треки: %d (~%d вопр.)",
         ["Top complete! %d tracks • Confidence %d%%"] = "Топ готов: %d треков • Уверенность %d%%",
-        ["Calibration suggested (%d duels) • Conf %d%%"] = "Пора откалибровать топ (%d вопр.) • %d%%",
         ["Play Top from #1"] = "▶ Слушать Топ с #1",
+        ["Edit Top (drag & drop)"] = "↕ Редактировать топ",
+        ["Edit Top"] = "Редактировать топ",
+        ["Edit Top #%d–#%d"] = "Топ #%d–#%d",
+        ["Need at least 2 ranked tracks to edit"] = "Для редактирования нужно минимум 2 трека в топе",
+        ["↗ Move a track to any position..."] = "↗ Переместить трек на любую позицию...",
+        ["↕ #%d–#%d  •  %s … %s"] = "↕ #%d–#%d  •  %s … %s",
+        ["Pick track to move"] = "Выберите трек для перемещения",
+        ["Move #%d: %s"] = "Переместить #%d: %s",
+        ["⬆ Move to #1 (top)"] = "⬆ В начало топа (#1)",
+        ["⬇ Move to #%d (bottom)"] = "⬇ В самый конец (#%d)",
+        ["↕ Drag nearby (#%d–#%d)"] = "↕ Перетащить рядом (#%d–#%d)",
+        ["📍 Pick exact rank in Top..."] = "📍 Выбрать позицию в топе...",
+        ["Move \"%s\" to which rank?"] = "Куда: «%s»?",
+        ["Moved: #%d → #%d"] = "Перемещено: #%d → #%d",
+        ["Order updated"] = "Порядок обновлён",
+        ["Drag nearby (#%d–#%d)"] = "Перетащить рядом (#%d–#%d)",
+        ["Move to another position..."] = "Переместить на позицию...",
         ["Check unranked tracks"] = "🔍 Проверить неоценённые треки",
         ["Calibrate Top (%d duels)"] = "⟳ Калибровка топа (%d вопр.)",
         ["Settings, Export & Backup"] = "⚙ Настройки, экспорт и бэкап",
@@ -106,7 +123,6 @@ local T = {
         ["Thorough (high confidence)"] = "Точный (высокая уверенность)",
         ["Star-rating prior"] = "Учитывать звёзды при старте",
         ["Calibration size: %d duels"] = "Калибровка: %d сравнений",
-        ["Remind calibration: every %d d"] = "Напоминать калибровку: раз в %d дн.",
         ["Preview seek: %s"] = "Старт предпрослушивания: %s",
         ["Start (0%)"] = "С начала (0%)",
         ["Track source: %s"] = "Источник треков: %s",
@@ -152,8 +168,8 @@ local T = {
         ["Already scanning library"] = "Сканирование уже выполняется",
         ["Scan cancelled"] = "Сканирование прервано",
         ["Top Rated (%d★+)"] = "С высокой оценкой (%d★+)",
-        ["Source: %s\nRanked: %d  |  Unranked: %d  |  Excluded: %d\nTotal comparisons: %d  |  Conflicts resolved: %d\nConfidence: %d%%\nLast calibration: %s\n\nHow it works:\n• Tap A or B to pick the better track.\n• Hold A or B (or tap Preview) to listen right on the comparison screen.\n• Hold any track in the Top for quick actions (re-rank, fine-tune, history).\n• Contradictions (A > B > C > A) open the manual drag-and-drop resolver.\n• Back up to SD before flashing full firmware updates."] =
-            "Источник: %s\nВ топе: %d  |  Не оценено: %d  |  Исключено: %d\nВсего сравнений: %d  |  Разрешено конфликтов: %d\nУверенность топа: %d%%\nПоследняя калибровка: %s\n\nКак пользоваться:\n• Нажмите на трек A или B, чтобы выбрать лучший.\n• Удерживайте A или B (или нажмите «Послушать»), чтобы включить трек прямо на экране сравнения.\n• Удерживайте любой трек в топе для меню действий (переоценить, подправить рядом, история).\n• При цикле (A > B > C > A) откроется экран ручной расстановки.\n• Сохраняйте бэкап на SD перед полной перепрошивкой.",
+        ["Source: %s\nRanked: %d  |  Unranked: %d  |  Excluded: %d\nTotal comparisons: %d  |  Conflicts resolved: %d\nConfidence: %d%%\nLast calibration: %s\n\nHow it works:\n• Tap A or B to pick the better track.\n• Hold A or B (or tap Preview) to listen right on the comparison screen.\n• Tap Edit Top (or hold any track) to reorder by drag & drop or jump to any rank.\n• Run Calibration anytime to refine pairs evenly across the entire Top.\n• Contradictions (A > B > C > A) open the manual drag-and-drop resolver.\n• Backups are saved to SD (.plugins/VibraChart/backup.vcb)."] =
+            "Источник: %s\nВ топе: %d  |  Не оценено: %d  |  Исключено: %d\nВсего сравнений: %d  |  Разрешено конфликтов: %d\nУверенность топа: %d%%\nПоследняя калибровка: %s\n\nКак пользоваться:\n• Нажмите на трек A или B, чтобы выбрать лучший.\n• Удерживайте A или B (или нажмите «Послушать»), чтобы включить трек прямо на экране сравнения.\n• Нажмите «Редактировать топ» (или удерживайте любой трек), чтобы перетаскивать треки или перенести на любую позицию.\n• Калибровку можно запускать вручную в любой момент — она проверяет пары по всему топу равномерно.\n• При цикле (A > B > C > A) откроется экран ручной расстановки.\n• Бэкап сохраняется на SD (.plugins/VibraChart/backup.vcb).",
         ["never"] = "не проводилась",
     },
 }
@@ -266,7 +282,6 @@ local function default_settings()
         accuracy = "balanced",      -- "fast" | "balanced" | "strict"
         star_prior = true,          -- soft initial pivot from star rating
         calib_count = 15,           -- 10, 15, or 20
-        calib_days = 7,             -- remind every N days (0 = off)
         preview_offset_pct = 25,    -- 0, 25, or 35
         source_mode = "top_rated",  -- "top_rated" | "playlist"
         source_playlist = "",       -- .m3u path when source_mode == "playlist"
@@ -298,6 +313,9 @@ local State = {
 local Runtime = {
     hub_handle = nil,
     hub_page = 1,
+    editor_handle = nil,
+    move_handle = nil,
+    move_page = 1,
     duel_handle = nil,
     conflict_handle = nil,
     picker_handle = nil,
@@ -702,7 +720,7 @@ function Engine.compute_confidence()
     for i = 1, n - 1 do
         local a = State.ranked[i]
         local b = State.ranked[i + 1]
-        local w = 1.0 / math.log(i + 2, 2)
+        local w = 1.0
         local e = Graph.get_edge(a, b)
         local conf
         if e and e.w == a then
@@ -738,23 +756,6 @@ function Engine.compute_confidence()
     end
     if weight_total <= 0 then return 100 end
     return clamp(math.floor((weighted_sum / weight_total) * 100.0 + 0.5), 0, 100)
-end
-
-function Engine.calibration_due()
-    if #State.unranked > 0 or State.insertion ~= nil then return false end
-    if #State.ranked < 3 then return false end
-    local days = State.settings.calib_days or 7
-    if days > 0 then
-        local last = State.stats.last_calib_ts or 0
-        if last > 0 and (now_ts() - last) >= days * 86400 then
-            return true
-        end
-        if last == 0 and (State.stats.total_duels or 0) > 0 then
-            -- Offer first calibration if confidence is below 94%
-            if Engine.compute_confidence() < 94 then return true end
-        end
-    end
-    return Engine.compute_confidence() < 88
 end
 
 -- Computes the pivot index for binary insertion.
@@ -837,56 +838,96 @@ function Engine.maybe_make_verification_pair(track_id, pos)
     return nil
 end
 
--- Picks the most informative pair for a calibration duel.
-function Engine.pick_calibration_pair(asked_pairs, seen_counts)
+-- Picks the most informative pair for a calibration duel, stratified evenly
+-- across ALL zones of the chart (top, middle, bottom) with zero top-heavy bias.
+function Engine.pick_calibration_pair(asked_pairs, seen_counts, zone_counts)
     local n = #State.ranked
     if n < 2 then return nil end
+    asked_pairs = asked_pairs or {}
+    seen_counts = seen_counts or {}
+    zone_counts = zone_counts or {}
+
     local now = now_ts()
-    local best_score = -1
-    local best_a, best_b = nil, nil
     local max_dist = math.min(6, n - 1)
+    local num_zones = math.min(5, math.max(1, math.floor(n / 4)))
 
-    for i = 1, n - 1 do
-        local id_a = State.ranked[i]
-        local ta = State.tracks[id_a]
-        local stars_a = ta and ta.stars or 3
-        local pos_w = 1.0 / math.log(i + 2, 2)
-        local seen_a = seen_counts[id_a] or 0
+    local function find_best_in_range(i_lo, i_hi)
+        local best_score = -1
+        local best_a, best_b = nil, nil
+        for i = i_lo, i_hi do
+            local id_a = State.ranked[i]
+            local ta = State.tracks[id_a]
+            local stars_a = ta and ta.stars or 3
+            local seen_a = seen_counts[id_a] or 0
 
-        local j_max = math.min(n, i + max_dist)
-        for j = i + 1, j_max do
-            local id_b = State.ranked[j]
-            local pk = pair_key(id_a, id_b)
-            if not asked_pairs[pk] then
-                local tb = State.tracks[id_b]
-                local stars_b = tb and tb.stars or 3
-                local dist = j - i
-                local dist_w = 1.0 / (dist ^ 0.75)
+            local j_max = math.min(n, i + max_dist)
+            for j = i + 1, j_max do
+                local id_b = State.ranked[j]
+                local pk = pair_key(id_a, id_b)
+                if not asked_pairs[pk] then
+                    local tb = State.tracks[id_b]
+                    local stars_b = tb and tb.stars or 3
+                    local dist = j - i
+                    local dist_w = 1.0 / (dist ^ 0.75)
 
-                local e = Graph.get_edge(id_a, id_b)
-                local unc, age_days
-                if not e then
-                    unc = 1.45
-                    age_days = 14.0
-                else
-                    age_days = math.max(0.0, (now - (e.ts or now)) / 86400.0)
-                    unc = 1.0 / (1.0 + 0.45 * (e.n or 1)) + 0.35 * math.min(e.flips or 0, 3)
-                    if e.kind == "manual" and age_days < 14 then
-                        unc = unc * 0.45
+                    local e = Graph.get_edge(id_a, id_b)
+                    local unc, age_days
+                    if not e then
+                        unc = 1.45
+                        age_days = 14.0
+                    else
+                        age_days = math.max(0.0, (now - (e.ts or now)) / 86400.0)
+                        unc = 1.0 / (1.0 + 0.45 * (e.n or 1)) + 0.35 * math.min(e.flips or 0, 3)
+                        if e.kind == "manual" and age_days < 14 then
+                            unc = unc * 0.45
+                        end
+                    end
+                    local staleness = 1.0 + math.min(age_days / 14.0, 2.0)
+                    local star_tension = (stars_b > stars_a) and 1.25 or 1.0
+                    local variety = 1.0 / (1.0 + 0.85 * (seen_a + (seen_counts[id_b] or 0)))
+                    local jitter = 0.85 + math.random() * 0.30
+
+                    local score = dist_w * unc * staleness * star_tension * variety * jitter
+                    if score > best_score then
+                        best_score = score
+                        best_a = id_a
+                        best_b = id_b
                     end
                 end
-                local staleness = 1.0 + math.min(age_days / 14.0, 2.0)
-                local star_tension = (stars_b > stars_a) and 1.30 or 1.0
-                local variety = 1.0 / (1.0 + 0.85 * (seen_a + (seen_counts[id_b] or 0)))
-                local jitter = 0.92 + math.random() * 0.16
-
-                local score = pos_w * dist_w * unc * staleness * star_tension * variety * jitter
-                if score > best_score then
-                    best_score = score
-                    best_a = id_a
-                    best_b = id_b
-                end
             end
+        end
+        return best_a, best_b, best_score
+    end
+
+    -- Build zones covering [1 .. n-1] and sort by least-sampled first (random tie-break)
+    -- so every part of the chart gets equal calibration coverage in unpredictable order.
+    local zones = {}
+    for z = 1, num_zones do
+        local z_lo = math.floor((z - 1) * (n - 1) / num_zones) + 1
+        local z_hi = math.floor(z * (n - 1) / num_zones)
+        if z_hi < z_lo then z_hi = z_lo end
+        if z_lo <= n - 1 then
+            zones[#zones + 1] = {
+                id = z,
+                lo = z_lo,
+                hi = math.min(n - 1, z_hi),
+                cnt = zone_counts[z] or 0,
+                tie = math.random(),
+            }
+        end
+    end
+    table.sort(zones, function(a, b)
+        if a.cnt ~= b.cnt then return a.cnt < b.cnt end
+        return a.tie < b.tie
+    end)
+
+    local best_a, best_b, chosen_zone = nil, nil, nil
+    for k = 1, #zones do
+        local z = zones[k]
+        local a, b = find_best_in_range(z.lo, z.hi)
+        if a and b then
+            best_a, best_b, chosen_zone = a, b, z.id
+            break
         end
     end
 
@@ -895,7 +936,7 @@ function Engine.pick_calibration_pair(asked_pairs, seen_counts)
     if math.random() < 0.5 then
         best_a, best_b = best_b, best_a
     end
-    return { a = best_a, b = best_b, kind = "calibrate" }
+    return { a = best_a, b = best_b, kind = "calibrate", zone = chosen_zone }
 end
 
 -- Applies an explicit user-chosen order `ordered_ids` (best -> worst) to resolve
@@ -977,6 +1018,172 @@ function Engine.apply_manual_order(ordered_ids)
     return true
 end
 
+-- Ensures no existing edge touching any track in `moved_set` contradicts the
+-- current `State.ranked` order (prevents phantom cycles after manual edits).
+function Engine.sync_track_edges_to_ranks(moved_set)
+    local rm = make_rank_map(State.ranked)
+    local ts = now_ts()
+    for _, e in pairs(State.edges) do
+        if moved_set[e.w] or moved_set[e.l] then
+            local rw = rm[e.w]
+            local rl = rm[e.l]
+            if rw and rl and rw > rl then
+                e.w, e.l = e.l, e.w
+                e.kind = "manual"
+                e.n = math.max(e.n or 1, 2)
+                e.ts = ts
+            end
+        end
+    end
+end
+
+local function record_manual_anchor(winner, loser, ts)
+    if not winner or not loser or winner == loser then return end
+    local k = pair_key(winner, loser)
+    local existing = State.edges[k]
+    local prev_n = (existing and existing.w == winner) and (existing.n or 1) or 1
+    State.edges[k] = {
+        w = winner,
+        l = loser,
+        ts = ts,
+        kind = "manual",
+        n = math.max(prev_n, 2),
+        flips = existing and (existing.flips or 0) or 0,
+    }
+end
+
+-- Applies a manual drag-and-drop reorder to a contiguous slice `State.ranked[lo..hi]`.
+-- Unlike conflict resolution, only records edges for crossed pairs and moved tracks'
+-- immediate neighbors so editing a 24-track window never bloats the edge graph.
+-- Returns true if the order actually changed, false otherwise.
+function Engine.apply_manual_slice_order(lo, hi, ordered_ids)
+    local n = #State.ranked
+    if lo < 1 or hi > n or lo >= hi then return false end
+    local m = hi - lo + 1
+    if type(ordered_ids) ~= "table" or #ordered_ids ~= m then return false end
+
+    local old_pos = {}
+    for i = 1, m do
+        old_pos[State.ranked[lo + i - 1]] = i
+    end
+    local seen = {}
+    local changed = false
+    for i = 1, m do
+        local id = ordered_ids[i]
+        if not old_pos[id] or seen[id] then return false end
+        seen[id] = true
+        if old_pos[id] ~= i then changed = true end
+    end
+    if not changed then return false end
+
+    local ts = now_ts()
+    local moved_set = {}
+    local min_m, max_m = m, 1
+    for i = 1, m do
+        local id = ordered_ids[i]
+        State.ranked[lo + i - 1] = id
+        if old_pos[id] ~= i then
+            moved_set[id] = true
+            if i < min_m then min_m = i end
+            if i > max_m then max_m = i end
+        end
+    end
+
+    -- Record clean manual edges for every pair whose relative order inverted.
+    for i = 1, m - 1 do
+        local a = ordered_ids[i]
+        local pa = old_pos[a]
+        for j = i + 1, m do
+            local b = ordered_ids[j]
+            if pa > old_pos[b] then
+                record_manual_anchor(a, b, ts)
+            end
+        end
+    end
+
+    -- Anchor immediate neighbors of every moved track so confidence reflects the edit.
+    for i = 1, m do
+        local id = ordered_ids[i]
+        if moved_set[id] then
+            local abs_pos = lo + i - 1
+            if abs_pos > 1 then
+                record_manual_anchor(State.ranked[abs_pos - 1], id, ts)
+            end
+            if abs_pos < n then
+                record_manual_anchor(id, State.ranked[abs_pos + 1], ts)
+            end
+        end
+    end
+
+    Engine.sync_track_edges_to_ranks(moved_set)
+
+    -- Keep Elo gently monotonic across the affected span.
+    if min_m <= max_m then
+        local elos = {}
+        for i = min_m, max_m do
+            local t = State.tracks[ordered_ids[i]]
+            elos[#elos + 1] = (t and t.elo) or 1500
+        end
+        table.sort(elos, function(a, b) return a > b end)
+        for i = min_m, max_m do
+            local t = State.tracks[ordered_ids[i]]
+            if t then
+                t.elo = elos[i - min_m + 1]
+                t.last_ts = ts
+            end
+        end
+    end
+
+    return true
+end
+
+-- Moves a single track directly to `target_rank` (1..#State.ranked), updating
+-- immediate neighbor anchors and keeping all existing edges consistent.
+-- Returns `moved, old_rank, new_rank`.
+function Engine.move_track_to_rank(track_id, target_rank)
+    local n = #State.ranked
+    if n < 2 then return false, nil, nil end
+    local old_pos = nil
+    for i = 1, n do
+        if State.ranked[i] == track_id then
+            old_pos = i
+            break
+        end
+    end
+    if not old_pos then return false, nil, nil end
+    local new_pos = clamp(math.floor(target_rank or old_pos), 1, n)
+    if new_pos == old_pos then return false, old_pos, new_pos end
+
+    table.remove(State.ranked, old_pos)
+    table.insert(State.ranked, new_pos, track_id)
+
+    local ts = now_ts()
+    if new_pos > 1 then
+        record_manual_anchor(State.ranked[new_pos - 1], track_id, ts)
+    end
+    if new_pos < n then
+        record_manual_anchor(track_id, State.ranked[new_pos + 1], ts)
+    end
+    Engine.sync_track_edges_to_ranks({ [track_id] = true })
+
+    -- Smoothly interpolate Elo between new neighbors.
+    local t = State.tracks[track_id]
+    if t then
+        local above = new_pos > 1 and State.tracks[State.ranked[new_pos - 1]] or nil
+        local below = new_pos < n and State.tracks[State.ranked[new_pos + 1]] or nil
+        if above and below then
+            t.elo = math.floor(((above.elo or 1500) + (below.elo or 1500)) / 2 + 0.5)
+        elseif below then
+            t.elo = (below.elo or 1500) + 15
+        elseif above then
+            t.elo = (above.elo or 1500) - 15
+        end
+        t.last_ts = ts
+    end
+
+    return true, old_pos, new_pos
+end
+
 -- Snapshot / Restore helpers for single-step Undo inside an active session.
 function Engine.take_undo_snapshot()
     local ins_copy = nil
@@ -996,6 +1203,11 @@ function Engine.take_undo_snapshot()
     for id, t in pairs(State.tracks) do
         track_stats[id] = { elo = t.elo, wins = t.wins, losses = t.losses, last_ts = t.last_ts }
     end
+    local zone_copy = nil
+    if Runtime.session and Runtime.session.zone_counts then
+        zone_copy = {}
+        for z, cnt in pairs(Runtime.session.zone_counts) do zone_copy[z] = cnt end
+    end
     return {
         ranked = copy_array(State.ranked),
         unranked = copy_array(State.unranked),
@@ -1006,6 +1218,7 @@ function Engine.take_undo_snapshot()
         session_done = Runtime.session and Runtime.session.done or 0,
         session_confirmed = Runtime.session and Runtime.session.confirmed or 0,
         session_changed = Runtime.session and Runtime.session.changed or 0,
+        zone_counts = zone_copy,
         pending_verify = Runtime.session and Runtime.session.pending_verify or nil,
         current_pair = Runtime.session and Runtime.session.current_pair or nil,
     }
@@ -1030,6 +1243,9 @@ function Engine.restore_undo_snapshot(snap)
         Runtime.session.done = snap.session_done
         Runtime.session.confirmed = snap.session_confirmed
         Runtime.session.changed = snap.session_changed
+        if snap.zone_counts then
+            Runtime.session.zone_counts = snap.zone_counts
+        end
         Runtime.session.pending_verify = snap.pending_verify
         Runtime.session.current_pair = snap.current_pair
     end
@@ -1055,7 +1271,8 @@ function Engine.next_pair(session)
     end
 
     if session.mode == "calibrate" then
-        local p = Engine.pick_calibration_pair(session.asked_pairs, session.seen_counts)
+        session.zone_counts = session.zone_counts or {}
+        local p = Engine.pick_calibration_pair(session.asked_pairs, session.seen_counts, session.zone_counts)
         session.current_pair = p
         return p
     end
@@ -1188,6 +1405,9 @@ function Engine.submit_answer(session, choice)
     if session.seen_counts then
         session.seen_counts[p.a] = (session.seen_counts[p.a] or 0) + 1
         session.seen_counts[p.b] = (session.seen_counts[p.b] or 0) + 1
+    end
+    if p.zone and session.zone_counts then
+        session.zone_counts[p.zone] = (session.zone_counts[p.zone] or 0) + 1
     end
 
     local rank_map = make_rank_map(State.ranked)
@@ -1783,12 +2003,31 @@ function Storage.load()
         local s = plugin.storage.get("edges_v1_" .. i)
         if s then Storage.decode_edges_text(s) end
     end
+    if #State.ranked > 0 then
+        Storage.auto_backup_sd(true)
+    end
     return true
 end
 
 function Storage.backup_path()
     local sd = type(plugin.sd_root) == "function" and plugin.sd_root() or "."
     return sd .. "/.plugins/VibraChart/backup.vcb"
+end
+
+function Storage.backup_exists()
+    local f = io.open(Storage.backup_path(), "rb")
+    if f then
+        f:close()
+        return true
+    end
+    return false
+end
+
+function Storage.auto_backup_sd(only_if_missing)
+    if #State.ranked == 0 then return false end
+    if only_if_missing and Storage.backup_exists() then return false end
+    local ok, res = pcall(Storage.save_sd_backup)
+    return ok and res == true
 end
 
 function Storage.save_sd_backup()
@@ -2022,6 +2261,9 @@ local show_duel_screen
 local show_conflict_screen
 local show_session_summary
 local show_settings_screen
+local show_edit_top_screen
+local open_edit_top
+local open_move_track_picker
 local play_top_from
 
 local function toast(msg, ms)
@@ -2232,6 +2474,7 @@ local function start_session(opts)
         est_total = opts.limit or Engine.estimate_comparisons_for_new(#State.ranked, #State.unranked, State.insertion),
         asked_pairs = {},
         seen_counts = {},
+        zone_counts = {},
         pending_verify = nil,
         current_pair = nil,
     }
@@ -2337,9 +2580,12 @@ local function open_order_editor_for_ids(title, ids, on_changed)
         local items = {}
         for i = 1, #ids do
             local id = ids[i]
+            local t = State.tracks[id]
+            local st = stars_str(t and t.stars or 0)
+            local lbl = track_short_label(id, 98) .. " [" .. st .. "]"
             items[i] = {
                 key = tostring(id),
-                label = utf8_truncate(track_short_label(id, 118), 120),
+                label = utf8_truncate(lbl, 118),
                 visible = true,
             }
         end
@@ -2478,6 +2724,7 @@ show_conflict_screen = function(in_place)
         Runtime.conflict = nil
         Runtime.conflict_handle = nil
         Storage.save()
+        Storage.auto_backup_sd(false)
         toast(tr("Conflict resolved!"))
 
         if Runtime.session then
@@ -2675,14 +2922,17 @@ show_duel_screen = function(in_place)
             if s.mode == "calibrate" then
                 State.stats.last_calib_ts = now_ts()
                 Storage.save()
+                Storage.auto_backup_sd(false)
                 summary = trf("Calibration done: %d duels, %d confirmed, %d changed (Conf %d%%)",
                     s.done, s.confirmed, s.changed, Engine.compute_confidence())
             elseif #State.unranked == 0 and not State.insertion then
                 Storage.save()
+                Storage.auto_backup_sd(false)
                 summary = trf("Top built! %d tracks • Confidence %d%%",
                     #State.ranked, Engine.compute_confidence())
             else
                 Storage.save()
+                Storage.auto_backup_sd(false)
                 summary = trf("Session paused: %d duels done, %d tracks left",
                     s.done, #State.unranked)
             end
@@ -2749,6 +2999,7 @@ show_duel_screen = function(in_place)
         elseif act == "pause" then
             Playback.stop_if_previewing()
             Storage.save()
+            Storage.auto_backup_sd(false)
             toast(tr("Progress saved"), 2000)
             local done_n = s.done or 0
             Runtime.session = nil
@@ -2828,36 +3079,378 @@ local function show_track_history(track_id)
     end
 end
 
-local function fine_tune_around(rank_idx)
+local function centered_drag_range(rank_idx)
     local n = #State.ranked
-    if n < 2 then return end
-    local lo = math.max(1, rank_idx - 3)
-    local hi = math.min(n, rank_idx + 3)
+    if n <= 0 then return 1, 0 end
+    if n <= MAX_ORDER_EDITOR_ITEMS then return 1, n end
+    local half = math.floor((MAX_ORDER_EDITOR_ITEMS - 1) / 2)
+    local lo = rank_idx - half
+    local hi = lo + MAX_ORDER_EDITOR_ITEMS - 1
+    if lo < 1 then
+        lo = 1
+        hi = MAX_ORDER_EDITOR_ITEMS
+    elseif hi > n then
+        hi = n
+        lo = math.max(1, n - MAX_ORDER_EDITOR_ITEMS + 1)
+    end
+    return lo, hi
+end
+
+local function compute_edit_windows(n)
+    local windows = {}
+    if n < 2 then return windows end
+    if n <= MAX_ORDER_EDITOR_ITEMS then
+        windows[1] = { lo = 1, hi = n }
+        return windows
+    end
+    local step = MAX_ORDER_EDITOR_ITEMS - 4 -- 20-track step with 4-track overlap across boundaries
+    local lo = 1
+    while lo <= n do
+        local hi = math.min(n, lo + MAX_ORDER_EDITOR_ITEMS - 1)
+        windows[#windows + 1] = { lo = lo, hi = hi }
+        if hi >= n then break end
+        lo = lo + step
+    end
+    return windows
+end
+
+local function arm_hub_refresh_on_return()
+    if Runtime.hub_handle then
+        watch_screen_return(function() return Runtime.hub_handle end, function()
+            show_hub(true, false)
+        end)
+    end
+end
+
+local function drag_edit_window(lo, hi, return_target)
+    local n = #State.ranked
+    if n < 2 then
+        toast(tr("Need at least 2 ranked tracks to edit"))
+        return
+    end
+    lo = clamp(lo, 1, n)
+    hi = clamp(hi, lo, math.min(n, lo + MAX_ORDER_EDITOR_ITEMS - 1))
+    if hi <= lo then return end
+
     local ids = {}
     for i = lo, hi do ids[#ids + 1] = State.ranked[i] end
 
-    local title = trf("Fine-tune #%d–#%d", lo, hi)
+    local title = trf("Edit Top #%d–#%d", lo, hi)
     local opened = open_order_editor_for_ids(title, ids, function(ordered)
-        Engine.apply_manual_order(ordered)
-        Storage.save()
-        toast(tr("Manual tweak saved"), 1800)
+        if Engine.apply_manual_slice_order(lo, hi, ordered) then
+            Storage.save()
+            Storage.auto_backup_sd(false)
+            toast(tr("Order updated"), 1500)
+        end
     end)
     if opened then
-        if Runtime.hub_handle then
-            watch_screen_return(function() return Runtime.hub_handle end, function()
-                show_hub(true, false)
+        if return_target == "move" and Runtime.move_handle then
+            watch_screen_return(function() return Runtime.move_handle end, function()
+                open_move_track_picker(Runtime.move_page, true)
             end)
+        elseif return_target == "editor" and Runtime.editor_handle then
+            watch_screen_return(function() return Runtime.editor_handle end, function()
+                show_edit_top_screen(true)
+            end)
+        else
+            arm_hub_refresh_on_return()
         end
     else
         Runtime.picker_handle = nil
         open_step_order_picker(copy_array(ids), {}, function(ordered)
-            Engine.apply_manual_order(ordered)
-            Storage.save()
+            if Engine.apply_manual_slice_order(lo, hi, ordered) then
+                Storage.save()
+                Storage.auto_backup_sd(false)
+                toast(tr("Order updated"), 1500)
+            end
             Runtime.picker_handle = nil
-            toast(tr("Manual tweak saved"), 1800)
-            show_hub(false)
+            if return_target == "move" then
+                open_move_track_picker(Runtime.move_page, false)
+            elseif return_target == "editor" then
+                show_edit_top_screen(false)
+            else
+                show_hub(false)
+            end
         end)
     end
+end
+
+local function open_move_destination_picker(track_id, page, in_place, return_target)
+    local n = #State.ranked
+    if n < 2 then return end
+    local rm = make_rank_map(State.ranked)
+    local cur_rank = rm[track_id]
+    if not cur_rank then return end
+
+    local total_pages = math.max(1, math.ceil(n / PAGE_SIZE))
+    page = clamp(page or math.ceil(cur_rank / PAGE_SIZE), 1, total_pages)
+    local page_start = (page - 1) * PAGE_SIZE + 1
+    local page_end = math.min(n, page * PAGE_SIZE)
+
+    local rows = {}
+    local actions = {}
+
+    if page > 1 then
+        local prev_start = (page - 2) * PAGE_SIZE + 1
+        local prev_end = (page - 1) * PAGE_SIZE
+        rows[#rows + 1] = {
+            label = trf("← Previous page (%d–%d)", prev_start, prev_end),
+            text_size = "small",
+        }
+        actions[#actions + 1] = function()
+            open_move_destination_picker(track_id, page - 1, true, return_target)
+        end
+    end
+
+    for i = page_start, page_end do
+        local id = State.ranked[i]
+        local marker = (id == track_id) and "● " or ""
+        rows[#rows + 1] = {
+            label = utf8_truncate(string.format("%s#%d  %s", marker, i, track_short_label(id, 110)), 150),
+        }
+        actions[#actions + 1] = function()
+            local moved, old_r, new_r = Engine.move_track_to_rank(track_id, i)
+            if moved then
+                Storage.save()
+                Storage.auto_backup_sd(false)
+                toast(trf("Moved: #%d → #%d", old_r, new_r), 2000)
+            end
+            open_move_destination_picker(track_id, math.ceil((new_r or i) / PAGE_SIZE), true, return_target)
+        end
+    end
+
+    if page < total_pages then
+        local next_start = page * PAGE_SIZE + 1
+        local next_end = math.min(n, (page + 1) * PAGE_SIZE)
+        rows[#rows + 1] = {
+            label = trf("→ Next page (%d–%d)", next_start, next_end),
+            text_size = "small",
+        }
+        actions[#actions + 1] = function()
+            open_move_destination_picker(track_id, page + 1, true, return_target)
+        end
+    end
+
+    local title = trf("Move \"%s\" to which rank?", utf8_truncate(track_title(track_id), 45))
+    if total_pages > 1 then
+        title = title .. " • " .. trf("Page %d/%d", page, total_pages)
+    end
+
+    local opts = { reset_scroll = true }
+    if in_place and Runtime.move_handle and is_list_showing(Runtime.move_handle) and has_cap("ui.list_update") then
+        opts.replace = Runtime.move_handle
+    end
+    Runtime.move_handle = plugin.show_list(utf8_truncate(title, 120), rows, function(idx)
+        local fn = actions[idx]
+        if fn then fn() end
+    end, opts)
+
+    if return_target == "editor" and Runtime.editor_handle then
+        watch_screen_return(function() return Runtime.editor_handle end, function()
+            show_edit_top_screen(true)
+        end)
+    else
+        arm_hub_refresh_on_return()
+    end
+end
+
+local function open_move_track_actions(track_id, return_target)
+    local n = #State.ranked
+    local rm = make_rank_map(State.ranked)
+    local rank_idx = rm[track_id]
+    if not rank_idx or n < 2 then return end
+
+    local lo, hi = centered_drag_range(rank_idx)
+    local items = {}
+    local cbs = {}
+
+    local function refresh_after_direct_move()
+        if Runtime.move_handle and is_list_showing(Runtime.move_handle) then
+            open_move_track_picker(Runtime.move_page, true)
+        elseif Runtime.editor_handle and is_list_showing(Runtime.editor_handle) then
+            show_edit_top_screen(true)
+        elseif Runtime.hub_handle and is_list_showing(Runtime.hub_handle) then
+            show_hub(true, false)
+        end
+    end
+
+    if return_target ~= "hub_menu" then
+        items[#items + 1] = trf("↕ Drag nearby (#%d–#%d)", lo, hi)
+        cbs[#cbs + 1] = function()
+            local drag_ret = (Runtime.move_handle and is_list_showing(Runtime.move_handle)) and "move"
+                or (return_target == "editor" and "editor" or "hub")
+            drag_edit_window(lo, hi, drag_ret)
+        end
+    end
+
+    if rank_idx > 1 then
+        items[#items + 1] = tr("⬆ Move to #1 (top)")
+        cbs[#cbs + 1] = function()
+            local moved, old_r, new_r = Engine.move_track_to_rank(track_id, 1)
+            if moved then
+                Storage.save()
+                Storage.auto_backup_sd(false)
+                toast(trf("Moved: #%d → #%d", old_r, new_r), 2000)
+                refresh_after_direct_move()
+            end
+        end
+    end
+
+    if rank_idx < n then
+        items[#items + 1] = trf("⬇ Move to #%d (bottom)", n)
+        cbs[#cbs + 1] = function()
+            local moved, old_r, new_r = Engine.move_track_to_rank(track_id, n)
+            if moved then
+                Storage.save()
+                Storage.auto_backup_sd(false)
+                toast(trf("Moved: #%d → #%d", old_r, new_r), 2000)
+                refresh_after_direct_move()
+            end
+        end
+    end
+
+    items[#items + 1] = tr("📍 Pick exact rank in Top...")
+    cbs[#cbs + 1] = function()
+        local replace_move = Runtime.move_handle ~= nil and is_list_showing(Runtime.move_handle)
+        open_move_destination_picker(track_id, math.ceil(rank_idx / PAGE_SIZE), replace_move,
+            return_target == "editor" and "editor" or "hub")
+    end
+
+    local title = utf8_truncate(trf("Move #%d: %s", rank_idx, track_title(track_id)), 100)
+    if has_cap("ui.menu") and type(plugin.show_menu) == "function" then
+        plugin.show_menu(title, items, function(choice)
+            local fn = cbs[choice]
+            if fn then fn() end
+        end)
+    else
+        open_move_destination_picker(track_id, math.ceil(rank_idx / PAGE_SIZE), false,
+            return_target == "editor" and "editor" or "hub")
+    end
+end
+
+open_move_track_picker = function(page, in_place)
+    local n = #State.ranked
+    if n < 2 then return end
+    local total_pages = math.max(1, math.ceil(n / PAGE_SIZE))
+    Runtime.move_page = clamp(page or Runtime.move_page or 1, 1, total_pages)
+    local page_start = (Runtime.move_page - 1) * PAGE_SIZE + 1
+    local page_end = math.min(n, Runtime.move_page * PAGE_SIZE)
+
+    local rows = {}
+    local actions = {}
+
+    if Runtime.move_page > 1 then
+        local prev_start = (Runtime.move_page - 2) * PAGE_SIZE + 1
+        local prev_end = (Runtime.move_page - 1) * PAGE_SIZE
+        rows[#rows + 1] = {
+            label = trf("← Previous page (%d–%d)", prev_start, prev_end),
+            text_size = "small",
+        }
+        actions[#actions + 1] = function()
+            open_move_track_picker(Runtime.move_page - 1, true)
+        end
+    end
+
+    for i = page_start, page_end do
+        local id = State.ranked[i]
+        local t = State.tracks[id]
+        rows[#rows + 1] = {
+            label = utf8_truncate(string.format("#%d  %s  [%s]",
+                i, track_short_label(id, 105), stars_str(t and t.stars or 0)), 150),
+        }
+        actions[#actions + 1] = function()
+            open_move_track_actions(id, "editor")
+        end
+    end
+
+    if Runtime.move_page < total_pages then
+        local next_start = Runtime.move_page * PAGE_SIZE + 1
+        local next_end = math.min(n, (Runtime.move_page + 1) * PAGE_SIZE)
+        rows[#rows + 1] = {
+            label = trf("→ Next page (%d–%d)", next_start, next_end),
+            text_size = "small",
+        }
+        actions[#actions + 1] = function()
+            open_move_track_picker(Runtime.move_page + 1, true)
+        end
+    end
+
+    local title = tr("Pick track to move")
+    if total_pages > 1 then
+        title = title .. " • " .. trf("Page %d/%d", Runtime.move_page, total_pages)
+    end
+
+    local opts = { reset_scroll = true }
+    if in_place and Runtime.move_handle and is_list_showing(Runtime.move_handle) and has_cap("ui.list_update") then
+        opts.replace = Runtime.move_handle
+    end
+    Runtime.move_handle = plugin.show_list(utf8_truncate(title, 120), rows, function(idx)
+        local fn = actions[idx]
+        if fn then fn() end
+    end, opts)
+
+    if Runtime.editor_handle then
+        watch_screen_return(function() return Runtime.editor_handle end, function()
+            show_edit_top_screen(true)
+        end)
+    else
+        arm_hub_refresh_on_return()
+    end
+end
+
+show_edit_top_screen = function(in_place)
+    local n = #State.ranked
+    if n < 2 then
+        toast(tr("Need at least 2 ranked tracks to edit"))
+        return
+    end
+
+    local rows = {}
+    local actions = {}
+
+    rows[#rows + 1] = { label = tr("↗ Move a track to any position...") }
+    actions[#actions + 1] = function()
+        Runtime.move_handle = nil
+        open_move_track_picker(1, false)
+    end
+
+    local windows = compute_edit_windows(n)
+    for i = 1, #windows do
+        local w = windows[i]
+        local first_title = utf8_truncate(track_title(State.ranked[w.lo]), 34)
+        local last_title = utf8_truncate(track_title(State.ranked[w.hi]), 34)
+        rows[#rows + 1] = {
+            label = utf8_truncate(trf("↕ #%d–#%d  •  %s … %s", w.lo, w.hi, first_title, last_title), 150),
+        }
+        actions[#actions + 1] = function()
+            drag_edit_window(w.lo, w.hi, "editor")
+        end
+    end
+
+    local opts = { reset_scroll = not in_place }
+    if in_place and Runtime.editor_handle and is_list_showing(Runtime.editor_handle) and has_cap("ui.list_update") then
+        opts.replace = Runtime.editor_handle
+    end
+    Runtime.editor_handle = plugin.show_list(tr("Edit Top"), rows, function(idx)
+        local fn = actions[idx]
+        if fn then fn() end
+    end, opts)
+
+    arm_hub_refresh_on_return()
+end
+
+open_edit_top = function()
+    local n = #State.ranked
+    if n < 2 then
+        toast(tr("Need at least 2 ranked tracks to edit"))
+        return
+    end
+    if n <= MAX_ORDER_EDITOR_ITEMS and has_cap("ui.order_editor") and type(plugin.show_order_editor) == "function" then
+        drag_edit_window(1, n, "hub")
+        return
+    end
+    Runtime.editor_handle = nil
+    show_edit_top_screen(false)
 end
 
 local function rerank_single_track(track_id)
@@ -2918,10 +3511,12 @@ local function open_track_context_menu(rank_idx)
         play_top_from(rank_idx)
         return
     end
+    local lo, hi = centered_drag_range(rank_idx)
     local items = {
         trf("Play from #%d", rank_idx),
+        trf("Drag nearby (#%d–#%d)", lo, hi),
+        tr("Move to another position..."),
         tr("Re-rank this track"),
-        tr("Fine-tune nearby (±3)"),
         tr("Track duel history"),
         tr("Exclude from Top"),
     }
@@ -2929,16 +3524,19 @@ local function open_track_context_menu(rank_idx)
         if choice == 1 then
             play_top_from(rank_idx)
         elseif choice == 2 then
-            rerank_single_track(id)
+            drag_edit_window(lo, hi, "hub")
         elseif choice == 3 then
-            fine_tune_around(rank_idx)
+            open_move_track_actions(id, "hub_menu")
         elseif choice == 4 then
-            show_track_history(id)
+            rerank_single_track(id)
         elseif choice == 5 then
+            show_track_history(id)
+        elseif choice == 6 then
             State.excluded[id] = true
             local rm = make_rank_map(State.ranked)
             if rm[id] then table.remove(State.ranked, rm[id]) end
             Storage.save()
+            Storage.auto_backup_sd(false)
             toast(tr("Track excluded from Top"))
             show_hub(true)
         end
@@ -3040,7 +3638,7 @@ local function show_about_stats()
         and os.date("%Y-%m-%d", State.stats.last_calib_ts) or tr("never")
 
     local body = trf(
-        "Source: %s\nRanked: %d  |  Unranked: %d  |  Excluded: %d\nTotal comparisons: %d  |  Conflicts resolved: %d\nConfidence: %d%%\nLast calibration: %s\n\nHow it works:\n• Tap A or B to pick the better track.\n• Hold A or B (or tap Preview) to listen right on the comparison screen.\n• Hold any track in the Top for quick actions (re-rank, fine-tune, history).\n• Contradictions (A > B > C > A) open the manual drag-and-drop resolver.\n• Back up to SD before flashing full firmware updates.",
+        "Source: %s\nRanked: %d  |  Unranked: %d  |  Excluded: %d\nTotal comparisons: %d  |  Conflicts resolved: %d\nConfidence: %d%%\nLast calibration: %s\n\nHow it works:\n• Tap A or B to pick the better track.\n• Hold A or B (or tap Preview) to listen right on the comparison screen.\n• Tap Edit Top (or hold any track) to reorder by drag & drop or jump to any rank.\n• Run Calibration anytime to refine pairs evenly across the entire Top.\n• Contradictions (A > B > C > A) open the manual drag-and-drop resolver.\n• Backups are saved to SD (.plugins/VibraChart/backup.vcb).",
         source_label(),
         #State.ranked, #State.unranked, excl_count,
         State.stats.total_duels or 0,
@@ -3102,16 +3700,6 @@ show_settings_screen = function(update_only)
             on_select = function()
                 local next_map = { [10] = 15, [15] = 20, [20] = 10 }
                 State.settings.calib_count = next_map[State.settings.calib_count or 15] or 15
-                Storage.save()
-                show_settings_screen(true)
-            end,
-        },
-        {
-            type = "row",
-            label = utf8_truncate(trf("Remind calibration: every %d d", State.settings.calib_days or 7), 92),
-            on_select = function()
-                local next_map = { [3] = 7, [7] = 14, [14] = 30, [30] = 3 }
-                State.settings.calib_days = next_map[State.settings.calib_days or 7] or 7
                 Storage.save()
                 show_settings_screen(true)
             end,
@@ -3238,13 +3826,6 @@ show_hub = function(in_place, reset_scroll)
         end
         rows[#rows + 1] = { label = utf8_truncate("★ " .. label, 150) }
         actions[#actions + 1] = offer_build_session
-    elseif ranked_n >= 3 and Engine.calibration_due() then
-        rows[#rows + 1] = {
-            label = utf8_truncate("⟳ " .. trf("Calibration suggested (%d duels) • Conf %d%%", calib_len, conf), 150),
-        }
-        actions[#actions + 1] = function()
-            start_session({ mode = "calibrate", limit = calib_len })
-        end
     elseif ranked_n > 0 then
         rows[#rows + 1] = {
             label = utf8_truncate("✓ " .. trf("Top complete! %d tracks • Confidence %d%%", ranked_n, conf), 150),
@@ -3265,6 +3846,12 @@ show_hub = function(in_place, reset_scroll)
     if ranked_n > 0 then
         rows[#rows + 1] = { label = tr("Play Top from #1") }
         actions[#actions + 1] = function() play_top_from(1) end
+    end
+
+    -- 3. Manual drag-and-drop Top editor (available once >= 2 tracks ranked)
+    if ranked_n >= 2 then
+        rows[#rows + 1] = { label = tr("Edit Top (drag & drop)") }
+        actions[#actions + 1] = open_edit_top
     end
 
     -- 3. Dedicated "Check unranked tracks" button (always visible!)
@@ -3435,6 +4022,9 @@ if type(plugin._export) == "function" then
         show_duel_screen = show_duel_screen,
         show_conflict_screen = show_conflict_screen,
         show_settings_screen = show_settings_screen,
+        show_edit_top_screen = show_edit_top_screen,
+        open_edit_top = open_edit_top,
+        compute_edit_windows = compute_edit_windows,
         start_session = start_session,
         utf8_truncate = utf8_truncate,
         pair_key = pair_key,
