@@ -1,5 +1,6 @@
 {
-  "description": "Build and edit a personal Top ranking of your Top Rated tracks through smart pairwise duels, drag-and-drop reordering, cycle resolution, and full-chart calibration.",
+  "description": "Build and edit a personal Top ranking of your Top Rated tracks through smart pairwise duels, drag-and-drop reordering, 5-track sorting, cycle resolution, and full-chart calibration.",
   "category": "Listening",
-  "author": "glebshapa"
+  "author": "glebshapa",
+  "publish": true
 }

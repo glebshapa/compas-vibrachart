@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibraChart Backup Editor</title>
+<style>
+:root {
+  --bg: #eceef1;
+  --surface: #ffffff;
+  --surface-alt: #f6f8fa;
+  --border: #d5dce4;
+  --border-strong: #b6c2cf;
+  --ink: #161b22;
+  --muted: #5b6573;
+  --accent: #1a56db;
+  --accent-soft: #e8f0fe;
+  --accent-hover: #1545b5;
+  --warn: #c2410c;
+  --warn-soft: #fff2eb;
+  --ok: #15803d;
+  --ok-soft: #eaf7ef;
+  --radius: 8px;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "SF Pro Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Top Studio Control Rail */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.brand .meta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-alt);
+  border-color: #8b98a9;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.btn-danger {
+  color: var(--warn);
+  border-color: #f3c4b0;
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+.btn-sm {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.divider-v {
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+/* Dropzone / Empty Landing */
+.landing {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+
+.drop-card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--surface);
+  border: 2px dashed var(--border-strong);
+  border-radius: 12px;
+  padding: 40px 36px;
+  text-align: center;
+  transition: border-color 0.15s, background 0.15s;
+}
+.drop-card.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.drop-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.drop-card p {
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+.drop-path {
+  display: inline-block;
+  margin-bottom: 22px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--ink);
+}
+.drop-hints {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--muted);
+  display: grid;
+  gap: 6px;
+}
+
+/* Main Workspace */
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .inspector {
+    max-height: 42vh;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* Left Ledger Pane */
+.ledger-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.ledger-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+  flex-wrap: wrap;
+}
+
+.tabs {
+  display: inline-flex;
+  background: var(--bg);
+  padding: 3px;
+  border-radius: 7px;
+  gap: 2px;
+}
+.tab {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+}
+
+.search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  max-width: 360px;
+  min-width: 180px;
+}
+.search-input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.search-input:focus {
+  outline: 2px solid var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.stats-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+.stats-strip strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.dirty-badge {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+.table-head {
+  display: grid;
+  grid-template-columns: 28px 66px minmax(0, 1fr) 54px 72px 72px 84px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.track-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.track-row {
+  display: grid;
+  grid-template-columns: 28px 66px minmax(0, 1fr) 54px 72px 72px 84px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border-bottom: 1px solid #eef1f5;
+  cursor: pointer;
+  user-select: none;
+  background: var(--surface);
+}
+.track-row:hover {
+  background: #f8fafc;
+}
+.track-row.selected {
+  background: var(--accent-soft);
+}
+.track-row.dragging {
+  opacity: 0.35;
+}
+.track-row.drop-before {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+}
+.track-row.drop-after {
+  box-shadow: inset 0 -2px 0 0 var(--accent);
+}
+
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #96a1b0;
+  cursor: grab;
+  font-size: 14px;
+  letter-spacing: -1px;
+}
+.grip:active { cursor: grabbing; }
+.track-row:hover .grip { color: var(--ink); }
+
+.rank-cell {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  color: var(--ink);
+}
+.rank-btn {
+  display: inline-block;
+  min-width: 48px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.rank-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.title-cell {
+  min-width: 0;
+}
+.track-title {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.num-cell {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.star-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.anom-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.icon-btn:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--border-strong);
+  background: var(--surface-alt);
+}
+.icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* Right Inspector Drawer */
+.inspector {
+  background: var(--surface-alt);
+  border-left: 1px solid var(--border);
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.inspector-empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 20px 6px;
+}
+
+.insp-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 13px 14px;
+}
+.insp-title {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  word-break: break-word;
+}
+.insp-sub {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  word-break: break-word;
+}
+.insp-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  word-break: break-all;
+  padding: 6px 8px;
+  background: var(--surface-alt);
+  border-radius: 5px;
+  border: 1px solid var(--border);
+}
+
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.kv-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.kv-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+.kv-val {
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.move-input {
+  width: 84px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.quick-moves {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.section-hd {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.duel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.duel-item {
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+  border: 1px solid #e6ebf1;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+.duel-win { color: var(--ok); font-weight: 600; }
+.duel-loss { color: var(--warn); font-weight: 600; }
+.duel-kind {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Modal for 5-Track Calibration */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(22, 27, 34, 0.45);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  width: 100%;
+  max-width: 560px;
+  background: var(--surface);
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+.modal-hd {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.modal-hd h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.modal-body {
+  padding: 16px 18px;
+}
+.modal-sub {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.g5-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.g5-row {
+  display: grid;
+  grid-template-columns: 24px 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-alt);
+  cursor: grab;
+}
+.g5-row.dragging { opacity: 0.4; }
+.g5-row.drop-before { box-shadow: inset 0 2px 0 0 var(--accent); }
+.g5-row.drop-after { box-shadow: inset 0 -2px 0 0 var(--accent); }
+.g5-pos {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.modal-ft {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-alt);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s;
+  z-index: 100;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <h1>VibraChart Backup Editor</h1>
+      <span class="meta" id="fileLabel">CompásOS · by glebshapa</span>
+    </div>
+    <div class="toolbar">
+      <input type="file" id="fileInput" accept=".vcb,.txt" hidden>
+      <button class="btn" id="btnOpen"></button>
+      <button class="btn btn-primary" id="btnSave" disabled></button>
+      <button class="btn" id="btnM3u" disabled></button>
+      <span class="divider-v"></span>
+      <button class="btn" id="btnUndo" disabled></button>
+      <button class="btn" id="btnRedo" disabled></button>
+      <span class="divider-v"></span>
+      <button class="btn" id="btnGroup5" disabled></button>
+      <button class="btn" id="btnLang">EN</button>
+    </div>
+  </header>
+
+  <main class="landing" id="landing">
+    <div class="drop-card" id="dropZone">
+      <h2 id="dropTitle"></h2>
+      <p id="dropDesc"></p>
+      <div class="drop-path">&lt;SD&gt;/.plugins/VibraChart/backup.vcb</div>
+      <div>
+        <button class="btn btn-primary" id="btnOpenHero"></button>
+      </div>
+      <div class="drop-hints" id="dropHints"></div>
+    </div>
+  </main>
+
+  <main class="workspace" id="workspace" style="display:none">
+    <section class="ledger-pane">
+      <div class="ledger-controls">
+        <div class="tabs" id="tabBar">
+          <button class="tab active" data-tab="ranked" id="tabRanked"></button>
+          <button class="tab" data-tab="anomalies" id="tabAnom"></button>
+          <button class="tab" data-tab="unranked" id="tabUnranked"></button>
+          <button class="tab" data-tab="excluded" id="tabExcluded"></button>
+        </div>
+        <div class="search-wrap">
+          <input type="search" class="search-input" id="searchInput" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="stats-strip" id="statsStrip"></div>
+
+      <div class="table-head">
+        <span></span>
+        <span id="thRank"></span>
+        <span id="thTrack"></span>
+        <span id="thStars"></span>
+        <span id="thElo"></span>
+        <span id="thWL"></span>
+        <span></span>
+      </div>
+
+      <div class="track-list" id="trackList"></div>
+    </section>
+
+    <aside class="inspector" id="inspector"></aside>
+  </main>
+</div>
+
+<div class="modal-backdrop" id="g5Modal">
+  <div class="modal">
+    <div class="modal-hd">
+      <h3 id="g5Title"></h3>
+      <button class="btn btn-sm" id="g5Close">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-sub" id="g5Sub"></p>
+      <div class="g5-list" id="g5List"></div>
+    </div>
+    <div class="modal-ft">
+      <button class="btn" id="g5Skip"></button>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="g5Cancel"></button>
+        <button class="btn btn-primary" id="g5Apply"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---- Localization (RU / EN) ----
+  const I18N = {
+    ru: {
+      open: "Открыть backup.vcb",
+      save: "Сохранить .vcb",
+      m3u: "Экспорт .m3u",
+      undo: "Отменить",
+      redo: "Повторить",
+      group5: "Калибровка 5 треков",
+      dropTitle: "Откройте файл бэкапа VibraChart",
+      dropDesc: "Перетащите файл backup.vcb сюда или выберите с SD-карты плеера. Работает полностью локально в браузере (Windows, macOS, Linux).",
+      dropHints: [
+        "1. Подключите SD-карту плеера и откройте .plugins/VibraChart/backup.vcb",
+        "2. Перетаскивайте треки мышкой, меняйте номер позиции или запустите калибровку по 5 треков",
+        "3. Сохраните обновлённый backup.vcb на SD-карту и в плеере нажмите: Настройки -> Восстановить бэкап с SD-карты"
+      ],
+      tabRanked: "Топ",
+      tabAnom: "Аномалии",
+      tabUnranked: "Неоценённые",
+      tabExcluded: "Исключённые",
+      searchPlaceholder: "Поиск по названию, исполнителю, альбому...",
+      thRank: "Место",
+      thTrack: "Трек",
+      thStars: "Звёзды",
+      thElo: "Elo",
+      thWL: "В / П",
+      statsRanked: "В топе",
+      statsDuels: "Сравнений",
+      statsEdges: "Связей",
+      statsAnom: "Неровностей",
+      unsaved: "Есть несохранённые правки",
+      selectHint: "Выберите любой трек в списке, чтобы увидеть статистику, историю дуэлей или быстро перенести его на нужную позицию.",
+      rank: "Позиция",
+      elo: "Рейтинг Elo",
+      record: "Побед / Пораж.",
+      moveToRank: "Переместить на место",
+      applyMove: "Перенести",
+      moveTop: "В начало (#1)",
+      moveBottom: "В конец",
+      moveUp: "Выше (-1)",
+      moveDown: "Ниже (+1)",
+      exclude: "Исключить из топа",
+      restoreToUnranked: "Вернуть в неоценённые",
+      addToBottom: "Добавить в конец топа",
+      directDuels: "Прямые сравнения",
+      noDuels: "Прямых сравнений пока нет.",
+      beat: "победил",
+      lostTo: "уступил",
+      g5Title: "Калибровка по 5 треков",
+      g5Sub: "Перетащите 5 треков из разных частей топа от лучшего (#1) к худшему (#5). Треки займут освободившиеся 5 слотов, а связи в графе обновятся автоматически.",
+      g5Skip: "Другие 5 треков",
+      g5Cancel: "Закрыть",
+      g5Apply: "Применить и ещё 5",
+      toastLoaded: (n) => `Загружено: ${n} треков в топе`,
+      toastSaved: "Файл backup.vcb сохранён",
+      toastM3u: (n) => `Экспортирован плейлист (${n} треков)`,
+      toastMoved: (a, b) => `Перемещено: #${a} -> #${b}`,
+      toastG5: (c, ch) => `Применено: ${c} совп., ${ch} перестановок`,
+      toastError: (e) => `Ошибка чтения файла: ${e}`,
+      promptRank: (cur, max) => `Введите новую позицию (1–${max}):`,
+      kindNames: { I: "вставка", V: "проверка", C: "калибр.", M: "вручную" },
+      emptyList: "Нет треков по этому фильтру.",
+      anomaliesBadge: "Elo"
+    },
+    en: {
+      open: "Open backup.vcb",
+      save: "Save .vcb",
+      m3u: "Export .m3u",
+      undo: "Undo",
+      redo: "Redo",
+      group5: "5-Track Calibrate",
+      dropTitle: "Open a VibraChart backup file",
+      dropDesc: "Drop backup.vcb here or select it from your player's SD card. Runs 100% locally offline on Windows, macOS, and Linux.",
+      dropHints: [
+        "1. Connect your player SD card and open .plugins/VibraChart/backup.vcb",
+        "2. Drag tracks to reorder, type exact rank numbers, inspect anomalies, or run 5-track calibration",
+        "3. Save backup.vcb back to the SD card, then on the player tap: Settings -> Restore backup from SD card"
+      ],
+      tabRanked: "Ranked",
+      tabAnom: "Anomalies",
+      tabUnranked: "Unranked",
+      tabExcluded: "Excluded",
+      searchPlaceholder: "Search title, artist, album...",
+      thRank: "Rank",
+      thTrack: "Track",
+      thStars: "Stars",
+      thElo: "Elo",
+      thWL: "W / L",
+      statsRanked: "Ranked",
+      statsDuels: "Duels",
+      statsEdges: "Edges",
+      statsAnom: "Anomalies",
+      unsaved: "Unsaved changes",
+      selectHint: "Select any track to inspect its Elo, duel history, or jump it to any rank.",
+      rank: "Rank",
+      elo: "Elo Score",
+      record: "Wins / Losses",
+      moveToRank: "Move to rank",
+      applyMove: "Move",
+      moveTop: "Top (#1)",
+      moveBottom: "Bottom",
+      moveUp: "Up (-1)",
+      moveDown: "Down (+1)",
+      exclude: "Exclude from Top",
+      restoreToUnranked: "Restore to unranked",
+      addToBottom: "Add to bottom of Top",
+      directDuels: "Direct comparisons",
+      noDuels: "No direct comparisons recorded yet.",
+      beat: "beat",
+      lostTo: "lost to",
+      g5Title: "5-Track Calibration",
+      g5Sub: "Drag these 5 tracks from across your Top from best (#1) to worst (#5). They splice cleanly into their 5 slots and update comparison edges.",
+      g5Skip: "Pick 5 others",
+      g5Cancel: "Close",
+      g5Apply: "Apply & next 5",
+      toastLoaded: (n) => `Loaded ${n} ranked tracks`,
+      toastSaved: "Saved backup.vcb",
+      toastM3u: (n) => `Exported M3U playlist (${n} tracks)`,
+      toastMoved: (a, b) => `Moved: #${a} -> #${b}`,
+      toastG5: (c, ch) => `Applied: ${c} confirmed, ${ch} changed`,
+      toastError: (e) => `Failed to parse file: ${e}`,
+      promptRank: (cur, max) => `Enter target rank (1-${max}):`,
+      kindNames: { I: "insert", V: "verify", C: "calib", M: "manual" },
+      emptyList: "No tracks match this filter.",
+      anomaliesBadge: "Elo"
+    }
+  };
+
+  let lang = (navigator.language || "").toLowerCase().startsWith("ru") ? "ru" : "en";
+  const t = () => I18N[lang];
+
+  // ---- Backup Format Parser & Serializer (exact VIBRACHART_BACKUP_V1 parity) ----
+  function pairKey(a, b) {
+    return a < b ? `${a}:${b}` : `${b}:${a}`;
+  }
+  function sanitizeTsv(s) {
+    return String(s == null ? "" : s).replace(/[\t\r\n]/g, " ");
+  }
+  function nowTs() {
+    return Math.floor(Date.now() / 1000);
+  }
+
+  function parseBackupVcb(rawText) {
+    const text = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    if (!text.startsWith("VIBRACHART_BACKUP_V1\n")) {
+      throw new Error("Missing VIBRACHART_BACKUP_V1 header");
+    }
+    const iMeta = text.indexOf("\n[META]\n");
+    const iRanks = text.indexOf("\n[RANKS]\n");
+    const iEdges = text.indexOf("\n[EDGES]\n");
+    const iEnd = text.indexOf("\n[END]");
+    if (iMeta < 0 || iRanks < 0 || iEdges < 0 || iEnd < 0) {
+      throw new Error("Missing backup sections ([META]/[RANKS]/[EDGES]/[END])");
+    }
+    const metaStr = text.slice(iMeta + 8, iRanks).trim();
+    const ranksStr = text.slice(iRanks + 9, iEdges);
+    const edgesStr = text.slice(iEdges + 9, iEnd);
+
+    const meta = JSON.parse(metaStr || "{}");
+    const tracks = new Map();
+    const ranked = [];
+    const unranked = [];
+    const excluded = [];
+    const archived = [];
+
+    for (const line of ranksStr.split("\n")) {
+      if (!line) continue;
+      const f = line.split("\t");
+      const id = f[0];
+      const bucket = f[1];
+      if (!id || !bucket) continue;
+      tracks.set(id, {
+        id,
+        num_id: f[2] || "",
+        stars: Number(f[3]) || 0,
+        elo: Number(f[4]) || 1500,
+        wins: Number(f[5]) || 0,
+        losses: Number(f[6]) || 0,
+        last_ts: Number(f[7]) || 0,
+        title: f[8] || "",
+        artist: f[9] || "",
+        album: f[10] || "",
+        path: f[11] || ""
+      });
+      if (bucket === "R") ranked.push(id);
+      else if (bucket === "U") unranked.push(id);
+      else if (bucket === "X") excluded.push(id);
+      else if (bucket === "A") archived.push(id);
+    }
+
+    const edges = new Map();
+    for (const line of edgesStr.split("\n")) {
+      if (!line) continue;
+      const f = line.split("\t");
+      if (f.length >= 6 && f[0] && f[1]) {
+        edges.set(pairKey(f[0], f[1]), {
+          w: f[0],
+          l: f[1],
+          ts: Number(f[2]) || 0,
+          code: f[3] || "I",
+          n: Number(f[4]) || 1,
+          flips: Number(f[5]) || 0
+        });
+      }
+    }
+
+    return { meta, tracks, ranked, unranked, excluded, archived, edges };
+  }
+
+  function serializeBackupVcb(doc) {
+    const rankLines = [];
+    const pushTrack = (id, bucket) => {
+      const tr = doc.tracks.get(id);
+      if (!tr) return;
+      rankLines.push([
+        sanitizeTsv(id),
+        bucket,
+        sanitizeTsv(tr.num_id),
+        String(Math.floor(tr.stars || 0)),
+        String(Math.floor(tr.elo || 1500)),
+        String(Math.floor(tr.wins || 0)),
+        String(Math.floor(tr.losses || 0)),
+        String(Math.floor(tr.last_ts || 0)),
+        sanitizeTsv(tr.title),
+        sanitizeTsv(tr.artist),
+        sanitizeTsv(tr.album),
+        sanitizeTsv(tr.path)
+      ].join("\t"));
+    };
+    const rankedSet = new Set(doc.ranked);
+    const exclSet = new Set(doc.excluded);
+    for (const id of doc.ranked) pushTrack(id, "R");
+    for (const id of doc.unranked) pushTrack(id, "U");
+    for (const id of doc.excluded) if (!rankedSet.has(id)) pushTrack(id, "X");
+    for (const id of doc.archived) if (!rankedSet.has(id) && !exclSet.has(id)) pushTrack(id, "A");
+
+    const edgeLines = [];
+    for (const e of doc.edges.values()) {
+      edgeLines.push([
+        sanitizeTsv(e.w),
+        sanitizeTsv(e.l),
+        String(Math.floor(e.ts || 0)),
+        e.code || "I",
+        String(Math.floor(e.n || 1)),
+        String(Math.floor(e.flips || 0))
+      ].join("\t"));
+    }
+
+    return "VIBRACHART_BACKUP_V1\n"
+      + "[META]\n" + JSON.stringify(doc.meta) + "\n"
+      + "[RANKS]\n" + rankLines.join("\n") + "\n"
+      + "[EDGES]\n" + edgeLines.join("\n") + "\n[END]\n";
+  }
+
+  // ---- State & Graph Sync (matching VibraChart.lua) ----
+  let doc = null;
+  let fileName = "backup.vcb";
+  let fileHandle = null;
+  let dirty = false;
+  let activeTab = "ranked";
+  let selectedId = null;
+  let undoStack = [];
+  let redoStack = [];
+  let dragTrackId = null;
+  let g5Ids = [];
+  let g5DragIdx = -1;
+
+  function cloneDoc(d) {
+    const tracks = new Map();
+    for (const [k, v] of d.tracks.entries()) tracks.set(k, { ...v });
+    const edges = new Map();
+    for (const [k, v] of d.edges.entries()) edges.set(k, { ...v });
+    return {
+      meta: JSON.parse(JSON.stringify(d.meta)),
+      tracks,
+      ranked: [...d.ranked],
+      unranked: [...d.unranked],
+      excluded: [...d.excluded],
+      archived: [...d.archived],
+      edges
+    };
+  }
+
+  function pushUndo() {
+    undoStack.push(cloneDoc(doc));
+    if (undoStack.length > 40) undoStack.shift();
+    redoStack = [];
+    dirty = true;
+  }
+
+  function recordManualAnchor(winner, loser, ts) {
+    if (!winner || !loser || winner === loser) return;
+    const k = pairKey(winner, loser);
+    const ex = doc.edges.get(k);
+    const prevN = (ex && ex.w === winner) ? (ex.n || 1) : 1;
+    doc.edges.set(k, {
+      w: winner,
+      l: loser,
+      ts,
+      code: "M",
+      n: Math.max(prevN, 2),
+      flips: ex ? (ex.flips || 0) : 0
+    });
+  }
+
+  function syncEdgesForMoved(movedSet) {
+    const rankMap = new Map();
+    doc.ranked.forEach((id, idx) => rankMap.set(id, idx));
+    const ts = nowTs();
+    for (const e of doc.edges.values()) {
+      if (movedSet.has(e.w) || movedSet.has(e.l)) {
+        const rw = rankMap.get(e.w);
+        const rl = rankMap.get(e.l);
+        if (rw !== undefined && rl !== undefined && rw > rl) {
+          const oldW = e.w;
+          e.w = e.l;
+          e.l = oldW;
+          e.code = "M";
+          e.n = Math.max(e.n || 1, 2);
+          e.ts = ts;
+        }
+      }
+    }
+  }
+
+  function moveTrackToRank(trackId, targetRank1Based) {
+    const oldIdx = doc.ranked.indexOf(trackId);
+    if (oldIdx < 0) return false;
+    const n = doc.ranked.length;
+    const newIdx = Math.max(0, Math.min(n - 1, Math.floor(targetRank1Based) - 1));
+    if (oldIdx === newIdx) return false;
+
+    pushUndo();
+    doc.ranked.splice(oldIdx, 1);
+    doc.ranked.splice(newIdx, 0, trackId);
+
+    const ts = nowTs();
+    if (newIdx > 0) recordManualAnchor(doc.ranked[newIdx - 1], trackId, ts);
+    if (newIdx < n - 1) recordManualAnchor(trackId, doc.ranked[newIdx + 1], ts);
+    syncEdgesForMoved(new Set([trackId]));
+
+    // Smooth Elo interpolation
+    const tr = doc.tracks.get(trackId);
+    if (tr) {
+      const above = newIdx > 0 ? doc.tracks.get(doc.ranked[newIdx - 1]) : null;
+      const below = newIdx < n - 1 ? doc.tracks.get(doc.ranked[newIdx + 1]) : null;
+      if (above && below) tr.elo = Math.round(((above.elo || 1500) + (below.elo || 1500)) / 2);
+      else if (below) tr.elo = (below.elo || 1500) + 15;
+      else if (above) tr.elo = (above.elo || 1500) - 15;
+      tr.last_ts = ts;
+    }
+
+    showToast(t().toastMoved(oldIdx + 1, newIdx + 1));
+    render();
+    return true;
+  }
+
+  function computeAnomalies() {
+    const set = new Set();
+    const n = doc.ranked.length;
+    for (let i = 0; i < n; i++) {
+      const cur = doc.tracks.get(doc.ranked[i]);
+      if (!cur) continue;
+      // Check against immediate & nearby neighbors (up to 3 spots away)
+      for (let d = 1; d <= 3; d++) {
+        if (i - d >= 0) {
+          const up = doc.tracks.get(doc.ranked[i - d]);
+          if (up && ((cur.elo - up.elo) >= 45 || cur.stars > up.stars)) {
+            set.add(cur.id);
+          }
+        }
+        if (i + d < n) {
+          const dn = doc.tracks.get(doc.ranked[i + d]);
+          if (dn && ((dn.elo - cur.elo) >= 45 || dn.stars > cur.stars)) {
+            set.add(dn.id);
+          }
+        }
+      }
+    }
+    return set;
+  }
+
+  // ---- 5-Track Calibration Logic ----
+  function pickGroup5() {
+    const n = doc.ranked.length;
+    const k = Math.min(5, n);
+    if (k < 2) return [];
+    const picked = [];
+    const used = new Set();
+    for (let z = 0; z < k; z++) {
+      const lo = Math.floor((z * n) / k);
+      const hi = Math.max(lo, Math.floor(((z + 1) * n) / k) - 1);
+      const idx = lo + Math.floor(Math.random() * (hi - lo + 1));
+      const id = doc.ranked[idx];
+      if (id && !used.has(id)) {
+        used.add(id);
+        picked.push(id);
+      }
+    }
+    for (let i = 0; i < n && picked.length < k; i++) {
+      if (!used.has(doc.ranked[i])) {
+        used.add(doc.ranked[i]);
+        picked.push(doc.ranked[i]);
+      }
+    }
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [picked[i], picked[j]] = [picked[j], picked[i]];
+    }
+    return picked;
+  }
+
+  function applyGroup5(ordered) {
+    if (ordered.length < 2) return;
+    pushUndo();
+    const ts = nowTs();
+    const oldIdxMap = new Map();
+    doc.ranked.forEach((id, i) => oldIdxMap.set(id, i));
+    const slots = ordered.map(id => oldIdxMap.get(id)).filter(x => x !== undefined).sort((a, b) => a - b);
+
+    let confirmed = 0, changed = 0;
+    for (let i = 0; i < ordered.length - 1; i++) {
+      for (let j = i + 1; j < ordered.length; j++) {
+        const w = ordered[i], l = ordered[j];
+        if (oldIdxMap.get(w) < oldIdxMap.get(l)) confirmed++;
+        else changed++;
+
+        // Update edge & Elo
+        const k = pairKey(w, l);
+        const ex = doc.edges.get(k);
+        if (!ex) doc.edges.set(k, { w, l, ts, code: "C", n: 1, flips: 0 });
+        else if (ex.w === w) { ex.ts = ts; ex.n = (ex.n || 1) + 1; }
+        else { ex.w = w; ex.l = l; ex.ts = ts; ex.code = "C"; ex.n = 1; ex.flips = (ex.flips || 0) + 1; }
+
+        const tw = doc.tracks.get(w), tl = doc.tracks.get(l);
+        if (tw && tl) {
+          const expW = 1 / (1 + Math.pow(10, ((tl.elo || 1500) - (tw.elo || 1500)) / 400));
+          tw.elo = Math.round((tw.elo || 1500) + 28 * (1 - expW));
+          tl.elo = Math.round((tl.elo || 1500) + 28 * (0 - (1 - expW)));
+          tw.wins = (tw.wins || 0) + 1;
+          tl.losses = (tl.losses || 0) + 1;
+          tw.last_ts = ts; tl.last_ts = ts;
+        }
+        doc.meta.stats = doc.meta.stats || {};
+        doc.meta.stats.total_duels = (doc.meta.stats.total_duels || 0) + 1;
+      }
+    }
+
+    if (slots.length === ordered.length) {
+      for (let i = 0; i < ordered.length; i++) doc.ranked[slots[i]] = ordered[i];
+    }
+    syncEdgesForMoved(new Set(ordered));
+    doc.meta.stats = doc.meta.stats || {};
+    doc.meta.stats.last_calib_ts = ts;
+
+    showToast(t().toastG5(confirmed, changed));
+    render();
+  }
+
+  // ---- DOM Refs ----
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    fileLabel: $("fileLabel"),
+    fileInput: $("fileInput"),
+    btnOpen: $("btnOpen"),
+    btnOpenHero: $("btnOpenHero"),
+    btnSave: $("btnSave"),
+    btnM3u: $("btnM3u"),
+    btnUndo: $("btnUndo"),
+    btnRedo: $("btnRedo"),
+    btnGroup5: $("btnGroup5"),
+    btnLang: $("btnLang"),
+    landing: $("landing"),
+    dropZone: $("dropZone"),
+    dropTitle: $("dropTitle"),
+    dropDesc: $("dropDesc"),
+    dropHints: $("dropHints"),
+    workspace: $("workspace"),
+    tabRanked: $("tabRanked"),
+    tabAnom: $("tabAnom"),
+    tabUnranked: $("tabUnranked"),
+    tabExcluded: $("tabExcluded"),
+    searchInput: $("searchInput"),
+    statsStrip: $("statsStrip"),
+    thRank: $("thRank"),
+    thTrack: $("thTrack"),
+    thStars: $("thStars"),
+    thElo: $("thElo"),
+    thWL: $("thWL"),
+    trackList: $("trackList"),
+    inspector: $("inspector"),
+    g5Modal: $("g5Modal"),
+    g5Title: $("g5Title"),
+    g5Sub: $("g5Sub"),
+    g5List: $("g5List"),
+    g5Close: $("g5Close"),
+    g5Skip: $("g5Skip"),
+    g5Cancel: $("g5Cancel"),
+    g5Apply: $("g5Apply"),
+    toast: $("toast")
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2600);
+  }
+
+  function applyStaticLabels() {
+    const tr = t();
+    el.btnOpen.textContent = tr.open;
+    el.btnOpenHero.textContent = tr.open;
+    el.btnSave.textContent = tr.save;
+    el.btnM3u.textContent = tr.m3u;
+    el.btnUndo.textContent = tr.undo;
+    el.btnRedo.textContent = tr.redo;
+    el.btnGroup5.textContent = tr.group5;
+    el.btnLang.textContent = lang === "ru" ? "EN" : "RU";
+    el.dropTitle.textContent = tr.dropTitle;
+    el.dropDesc.textContent = tr.dropDesc;
+    el.dropHints.innerHTML = tr.dropHints.map(h => `<div>${escapeHtml(h)}</div>`).join("");
+    el.searchInput.placeholder = tr.searchPlaceholder;
+    el.thRank.textContent = tr.thRank;
+    el.thTrack.textContent = tr.thTrack;
+    el.thStars.textContent = tr.thStars;
+    el.thElo.textContent = tr.thElo;
+    el.thWL.textContent = tr.thWL;
+    el.g5Title.textContent = tr.g5Title;
+    el.g5Sub.textContent = tr.g5Sub;
+    el.g5Skip.textContent = tr.g5Skip;
+    el.g5Cancel.textContent = tr.g5Cancel;
+    el.g5Apply.textContent = tr.g5Apply;
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function render() {
+    applyStaticLabels();
+    if (!doc) {
+      el.landing.style.display = "flex";
+      el.workspace.style.display = "none";
+      return;
+    }
+    el.landing.style.display = "none";
+    el.workspace.style.display = "grid";
+
+    el.btnSave.disabled = false;
+    el.btnM3u.disabled = doc.ranked.length === 0;
+    el.btnUndo.disabled = undoStack.length === 0;
+    el.btnRedo.disabled = redoStack.length === 0;
+    el.btnGroup5.disabled = doc.ranked.length < 3;
+    el.fileLabel.textContent = `${fileName} · CompásOS · by glebshapa`;
+
+    const anomalies = computeAnomalies();
+    const tr = t();
+    el.tabRanked.textContent = `${tr.tabRanked} (${doc.ranked.length})`;
+    el.tabAnom.textContent = `${tr.tabAnom} (${anomalies.size})`;
+    el.tabUnranked.textContent = `${tr.tabUnranked} (${doc.unranked.length})`;
+    el.tabExcluded.textContent = `${tr.tabExcluded} (${doc.excluded.length})`;
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.tab === activeTab);
+    });
+
+    const duels = (doc.meta && doc.meta.stats && doc.meta.stats.total_duels) || 0;
+    el.statsStrip.innerHTML =
+      `<span>${tr.statsRanked}: <strong>${doc.ranked.length}</strong></span>` +
+      `<span>${tr.statsDuels}: <strong>${duels}</strong></span>` +
+      `<span>${tr.statsEdges}: <strong>${doc.edges.size}</strong></span>` +
+      `<span>${tr.statsAnom}: <strong>${anomalies.size}</strong></span>` +
+      (dirty ? `<span class="dirty-badge">${escapeHtml(tr.unsaved)}</span>` : "");
+
+    const q = el.searchInput.value.trim().toLowerCase();
+    let listIds = [];
+    if (activeTab === "ranked") listIds = doc.ranked;
+    else if (activeTab === "anomalies") listIds = doc.ranked.filter(id => anomalies.has(id));
+    else if (activeTab === "unranked") listIds = doc.unranked;
+    else if (activeTab === "excluded") listIds = doc.excluded;
+
+    const rankMap = new Map();
+    doc.ranked.forEach((id, idx) => rankMap.set(id, idx + 1));
+
+    const filtered = listIds.filter(id => {
+      if (!q) return true;
+      const item = doc.tracks.get(id);
+      if (!item) return false;
+      const hay = `${item.title} ${item.artist} ${item.album} #${rankMap.get(id) || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    const canDrag = activeTab === "ranked" && !q;
+    el.trackList.innerHTML = "";
+    if (filtered.length === 0) {
+      el.trackList.innerHTML = `<div style="padding:28px 16px;color:var(--muted);text-align:center">${escapeHtml(tr.emptyList)}</div>`;
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const id of filtered) {
+        const item = doc.tracks.get(id);
+        if (!item) continue;
+        const r = rankMap.get(id);
+        const row = document.createElement("div");
+        row.className = "track-row" + (id === selectedId ? " selected" : "");
+        row.dataset.id = id;
+        if (canDrag) row.draggable = true;
+
+        const isAnom = anomalies.has(id);
+        row.innerHTML =
+          `<span class="grip" title="${canDrag ? "Drag" : ""}">${canDrag ? "::" : ""}</span>` +
+          `<span class="rank-cell">${r ? `<button class="rank-btn" data-jump="${id}">#${r}</button>` : "—"}</span>` +
+          `<div class="title-cell">` +
+            `<div class="track-title">${escapeHtml(item.title || item.path || id)}</div>` +
+            `<div class="track-sub">${escapeHtml(item.artist || "—")}${item.album ? " — " + escapeHtml(item.album) : ""}</div>` +
+          `</div>` +
+          `<span><span class="star-pill">${item.stars || 0}*</span></span>` +
+          `<span class="num-cell">${item.elo || 1500}${isAnom ? `<span class="anom-tag">!</span>` : ""}</span>` +
+          `<span class="num-cell">${item.wins || 0} / ${item.losses || 0}</span>` +
+          `<span class="row-actions">${r ? `
+            <button class="icon-btn" data-up="${id}" ${r <= 1 ? "disabled" : ""} title="${escapeHtml(tr.moveUp)}">↑</button>
+            <button class="icon-btn" data-dn="${id}" ${r >= doc.ranked.length ? "disabled" : ""} title="${escapeHtml(tr.moveDown)}">↓</button>
+          ` : ""}</span>`;
+
+        row.addEventListener("click", (ev) => {
+          if (ev.target.closest("button")) return;
+          selectedId = id;
+          render();
+        });
+
+        const jumpBtn = row.querySelector("[data-jump]");
+        if (jumpBtn) {
+          jumpBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            const ans = prompt(tr.promptRank(r, doc.ranked.length), String(r));
+            if (ans !== null) {
+              const num = parseInt(ans, 10);
+              if (!Number.isNaN(num)) {
+                selectedId = id;
+                moveTrackToRank(id, num);
+              }
+            }
+          });
+        }
+        const upBtn = row.querySelector("[data-up]");
+        if (upBtn) upBtn.addEventListener("click", (ev) => { ev.stopPropagation(); selectedId = id; moveTrackToRank(id, r - 1); });
+        const dnBtn = row.querySelector("[data-dn]");
+        if (dnBtn) dnBtn.addEventListener("click", (ev) => { ev.stopPropagation(); selectedId = id; moveTrackToRank(id, r + 1); });
+
+        if (canDrag) {
+          row.addEventListener("dragstart", (ev) => {
+            dragTrackId = id;
+            row.classList.add("dragging");
+            ev.dataTransfer.effectAllowed = "move";
+            ev.dataTransfer.setData("text/plain", id);
+          });
+          row.addEventListener("dragend", () => {
+            dragTrackId = null;
+            row.classList.remove("dragging");
+            el.trackList.querySelectorAll(".drop-before,.drop-after").forEach(n => n.classList.remove("drop-before", "drop-after"));
+          });
+          row.addEventListener("dragover", (ev) => {
+            if (!dragTrackId || dragTrackId === id) return;
+            ev.preventDefault();
+            const rect = row.getBoundingClientRect();
+            const after = (ev.clientY - rect.top) > rect.height / 2;
+            row.classList.toggle("drop-before", !after);
+            row.classList.toggle("drop-after", after);
+          });
+          row.addEventListener("dragleave", () => {
+            row.classList.remove("drop-before", "drop-after");
+          });
+          row.addEventListener("drop", (ev) => {
+            ev.preventDefault();
+            row.classList.remove("drop-before", "drop-after");
+            if (!dragTrackId || dragTrackId === id) return;
+            const rect = row.getBoundingClientRect();
+            const after = (ev.clientY - rect.top) > rect.height / 2;
+            const fromIdx = doc.ranked.indexOf(dragTrackId);
+            let targetIdx = doc.ranked.indexOf(id);
+            if (fromIdx < 0 || targetIdx < 0) return;
+            if (after) targetIdx++;
+            if (fromIdx < targetIdx) targetIdx--;
+            selectedId = dragTrackId;
+            moveTrackToRank(dragTrackId, targetIdx + 1);
+          });
+        }
+
+        frag.appendChild(row);
+      }
+      el.trackList.appendChild(frag);
+    }
+
+    renderInspector(rankMap);
+  }
+
+  function renderInspector(rankMap) {
+    const tr = t();
+    if (!selectedId || !doc.tracks.has(selectedId)) {
+      el.inspector.innerHTML = `<div class="inspector-empty">${escapeHtml(tr.selectHint)}</div>`;
+      return;
+    }
+    const item = doc.tracks.get(selectedId);
+    const r = rankMap.get(selectedId);
+    const isExcluded = doc.excluded.includes(selectedId);
+    const isUnranked = doc.unranked.includes(selectedId);
+
+    const comps = [];
+    for (const e of doc.edges.values()) {
+      if (e.w === selectedId || e.l === selectedId) comps.push(e);
+    }
+    comps.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+    let actionsHtml = "";
+    if (r) {
+      actionsHtml = `
+        <div class="insp-card">
+          <div class="section-hd">${escapeHtml(tr.moveToRank)}</div>
+          <div class="move-row">
+            <input type="number" class="move-input" id="inspRankInput" min="1" max="${doc.ranked.length}" value="${r}">
+            <button class="btn btn-primary btn-sm" id="inspMoveBtn">${escapeHtml(tr.applyMove)}</button>
+          </div>
+          <div class="quick-moves">
+            <button class="btn btn-sm" id="inspTopBtn" ${r <= 1 ? "disabled" : ""}>${escapeHtml(tr.moveTop)}</button>
+            <button class="btn btn-sm" id="inspBotBtn" ${r >= doc.ranked.length ? "disabled" : ""}>${escapeHtml(tr.moveBottom)}</button>
+            <button class="btn btn-sm" id="inspUpBtn" ${r <= 1 ? "disabled" : ""}>${escapeHtml(tr.moveUp)}</button>
+            <button class="btn btn-sm" id="inspDnBtn" ${r >= doc.ranked.length ? "disabled" : ""}>${escapeHtml(tr.moveDown)}</button>
+          </div>
+          <div style="margin-top:10px">
+            <button class="btn btn-danger btn-sm" id="inspExcludeBtn" style="width:100%;justify-content:center">${escapeHtml(tr.exclude)}</button>
+          </div>
+        </div>`;
+    } else if (isExcluded) {
+      actionsHtml = `
+        <div class="insp-card">
+          <button class="btn btn-primary btn-sm" id="inspRestoreBtn" style="width:100%;justify-content:center">${escapeHtml(tr.restoreToUnranked)}</button>
+        </div>`;
+    } else if (isUnranked) {
+      actionsHtml = `
+        <div class="insp-card">
+          <button class="btn btn-primary btn-sm" id="inspAddTopBtn" style="width:100%;justify-content:center">${escapeHtml(tr.addToBottom)}</button>
+        </div>`;
+    }
+
+    const duelHtml = comps.length === 0
+      ? `<div style="font-size:12px;color:var(--muted)">${escapeHtml(tr.noDuels)}</div>`
+      : comps.slice(0, 60).map(e => {
+          const won = e.w === selectedId;
+          const oppId = won ? e.l : e.w;
+          const opp = doc.tracks.get(oppId);
+          const oppName = opp ? (opp.title || oppId) : `#${oppId}`;
+          const oppRank = rankMap.get(oppId);
+          return `<div class="duel-item">
+            <span><span class="${won ? "duel-win" : "duel-loss"}">${escapeHtml(won ? tr.beat : tr.lostTo)}</span> ${oppRank ? `#${oppRank} ` : ""}${escapeHtml(oppName)}</span>
+            <span class="duel-kind">${escapeHtml(tr.kindNames[e.code] || e.code)}</span>
+          </div>`;
+        }).join("");
+
+    el.inspector.innerHTML = `
+      <div class="insp-card">
+        <h3 class="insp-title">${escapeHtml(item.title || item.id)}</h3>
+        <p class="insp-sub">${escapeHtml(item.artist || "—")}${item.album ? " — " + escapeHtml(item.album) : ""}</p>
+        <div class="insp-path">${escapeHtml(item.path || "")}</div>
+        <div class="kv-grid">
+          <div class="kv-box"><div class="kv-label">${escapeHtml(tr.rank)}</div><div class="kv-val">${r ? "#" + r : "—"}</div></div>
+          <div class="kv-box"><div class="kv-label">${escapeHtml(tr.elo)}</div><div class="kv-val">${item.elo || 1500}</div></div>
+          <div class="kv-box"><div class="kv-label">${escapeHtml(tr.record)}</div><div class="kv-val">${item.wins || 0}/${item.losses || 0}</div></div>
+        </div>
+      </div>
+      ${actionsHtml}
+      <div class="insp-card">
+        <div class="section-hd">${escapeHtml(tr.directDuels)} (${comps.length})</div>
+        <div class="duel-list">${duelHtml}</div>
+      </div>`;
+
+    if (r) {
+      const inp = $("inspRankInput");
+      const doMove = () => {
+        const val = parseInt(inp.value, 10);
+        if (!Number.isNaN(val)) moveTrackToRank(selectedId, val);
+      };
+      $("inspMoveBtn").addEventListener("click", doMove);
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") doMove(); });
+      $("inspTopBtn").addEventListener("click", () => moveTrackToRank(selectedId, 1));
+      $("inspBotBtn").addEventListener("click", () => moveTrackToRank(selectedId, doc.ranked.length));
+      $("inspUpBtn").addEventListener("click", () => moveTrackToRank(selectedId, r - 1));
+      $("inspDnBtn").addEventListener("click", () => moveTrackToRank(selectedId, r + 1));
+      $("inspExcludeBtn").addEventListener("click", () => {
+        pushUndo();
+        doc.ranked = doc.ranked.filter(x => x !== selectedId);
+        if (!doc.excluded.includes(selectedId)) doc.excluded.push(selectedId);
+        render();
+      });
+    } else if (isExcluded) {
+      $("inspRestoreBtn").addEventListener("click", () => {
+        pushUndo();
+        doc.excluded = doc.excluded.filter(x => x !== selectedId);
+        if (!doc.unranked.includes(selectedId)) doc.unranked.push(selectedId);
+        render();
+      });
+    } else if (isUnranked) {
+      $("inspAddTopBtn").addEventListener("click", () => {
+        pushUndo();
+        doc.unranked = doc.unranked.filter(x => x !== selectedId);
+        doc.ranked.push(selectedId);
+        activeTab = "ranked";
+        render();
+      });
+    }
+  }
+
+  // ---- 5-Track Modal Render ----
+  function renderG5Modal() {
+    el.g5List.innerHTML = "";
+    g5Ids.forEach((id, idx) => {
+      const item = doc.tracks.get(id);
+      const row = document.createElement("div");
+      row.className = "g5-row";
+      row.draggable = true;
+      row.innerHTML =
+        `<span class="grip">::</span>` +
+        `<span class="g5-pos">#${idx + 1}</span>` +
+        `<div class="title-cell"><div class="track-title">${escapeHtml(item ? item.title : id)}</div>` +
+        `<div class="track-sub">${escapeHtml(item ? item.artist : "")}</div></div>` +
+        `<span class="row-actions">
+          <button class="icon-btn" data-g5up="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+          <button class="icon-btn" data-g5dn="${idx}" ${idx === g5Ids.length - 1 ? "disabled" : ""}>↓</button>
+        </span>`;
+
+      row.querySelector("[data-g5up]").addEventListener("click", () => {
+        if (idx > 0) { [g5Ids[idx - 1], g5Ids[idx]] = [g5Ids[idx], g5Ids[idx - 1]]; renderG5Modal(); }
+      });
+      row.querySelector("[data-g5dn]").addEventListener("click", () => {
+        if (idx < g5Ids.length - 1) { [g5Ids[idx + 1], g5Ids[idx]] = [g5Ids[idx], g5Ids[idx + 1]]; renderG5Modal(); }
+      });
+
+      row.addEventListener("dragstart", () => { g5DragIdx = idx; row.classList.add("dragging"); });
+      row.addEventListener("dragend", () => {
+        g5DragIdx = -1;
+        row.classList.remove("dragging");
+        el.g5List.querySelectorAll(".drop-before,.drop-after").forEach(n => n.classList.remove("drop-before", "drop-after"));
+      });
+      row.addEventListener("dragover", (ev) => {
+        if (g5DragIdx < 0 || g5DragIdx === idx) return;
+        ev.preventDefault();
+        const rect = row.getBoundingClientRect();
+        const after = (ev.clientY - rect.top) > rect.height / 2;
+        row.classList.toggle("drop-before", !after);
+        row.classList.toggle("drop-after", after);
+      });
+      row.addEventListener("dragleave", () => row.classList.remove("drop-before", "drop-after"));
+      row.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        row.classList.remove("drop-before", "drop-after");
+        if (g5DragIdx < 0 || g5DragIdx === idx) return;
+        const rect = row.getBoundingClientRect();
+        const after = (ev.clientY - rect.top) > rect.height / 2;
+        const [moved] = g5Ids.splice(g5DragIdx, 1);
+        let to = idx;
+        if (after) to++;
+        if (g5DragIdx < to) to--;
+        g5Ids.splice(to, 0, moved);
+        renderG5Modal();
+      });
+      el.g5List.appendChild(row);
+    });
+  }
+
+  // ---- File I/O ----
+  function loadText(text, name, handle) {
+    try {
+      doc = parseBackupVcb(text);
+      fileName = name || "backup.vcb";
+      fileHandle = handle || null;
+      dirty = false;
+      undoStack = [];
+      redoStack = [];
+      activeTab = "ranked";
+      selectedId = doc.ranked[0] || null;
+      showToast(t().toastLoaded(doc.ranked.length));
+      render();
+    } catch (err) {
+      showToast(t().toastError(err.message));
+    }
+  }
+
+  async function openFile() {
+    if (window.showOpenFilePicker) {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          types: [{ description: "VibraChart Backup", accept: { "text/plain": [".vcb"] } }]
+        });
+        const file = await handle.getFile();
+        loadText(await file.text(), file.name, handle);
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    el.fileInput.value = "";
+    el.fileInput.click();
+  }
+
+  async function saveFile() {
+    if (!doc) return;
+    const payload = serializeBackupVcb(doc);
+    if (window.showSaveFilePicker) {
+      try {
+        let handle = fileHandle;
+        if (!handle) {
+          handle = await window.showSaveFilePicker({
+            suggestedName: fileName || "backup.vcb",
+            types: [{ description: "VibraChart Backup", accept: { "text/plain": [".vcb"] } }]
+          });
+        }
+        const writable = await handle.createWritable();
+        await writable.write(payload);
+        await writable.close();
+        fileHandle = handle;
+        dirty = false;
+        showToast(t().toastSaved);
+        render();
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    const blob = new Blob([payload], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName || "backup.vcb";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    dirty = false;
+    showToast(t().toastSaved);
+    render();
+  }
+
+  function exportM3u() {
+    if (!doc || doc.ranked.length === 0) return;
+    const lines = ["#EXTM3U"];
+    let cnt = 0;
+    for (const id of doc.ranked) {
+      const item = doc.tracks.get(id);
+      if (item && item.path) {
+        lines.push(`#EXTINF:-1,${item.artist ? item.artist + " - " : ""}${item.title || id}`);
+        lines.push(item.path);
+        cnt++;
+      }
+    }
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "audio/x-mpegurl;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "VibraChart Top.m3u";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showToast(t().toastM3u(cnt));
+  }
+
+  // ---- Events ----
+  el.btnOpen.addEventListener("click", openFile);
+  el.btnOpenHero.addEventListener("click", openFile);
+  el.fileInput.addEventListener("change", async (ev) => {
+    const f = ev.target.files && ev.target.files[0];
+    if (f) loadText(await f.text(), f.name, null);
+  });
+  el.btnSave.addEventListener("click", saveFile);
+  el.btnM3u.addEventListener("click", exportM3u);
+
+  el.btnUndo.addEventListener("click", () => {
+    if (!undoStack.length) return;
+    redoStack.push(cloneDoc(doc));
+    doc = undoStack.pop();
+    dirty = true;
+    render();
+  });
+  el.btnRedo.addEventListener("click", () => {
+    if (!redoStack.length) return;
+    undoStack.push(cloneDoc(doc));
+    doc = redoStack.pop();
+    dirty = true;
+    render();
+  });
+
+  el.btnLang.addEventListener("click", () => {
+    lang = lang === "ru" ? "en" : "ru";
+    render();
+  });
+
+  document.querySelectorAll(".tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeTab = btn.dataset.tab;
+      render();
+    });
+  });
+
+  el.searchInput.addEventListener("input", render);
+
+  // Drag & drop file anywhere
+  ["dragenter", "dragover"].forEach(evName => {
+    window.addEventListener(evName, (ev) => {
+      if (ev.dataTransfer && Array.from(ev.dataTransfer.types).includes("Files")) {
+        ev.preventDefault();
+        el.dropZone.classList.add("drag-over");
+      }
+    });
+  });
+  ["dragleave", "drop"].forEach(evName => {
+    window.addEventListener(evName, () => el.dropZone.classList.remove("drag-over"));
+  });
+  window.addEventListener("drop", async (ev) => {
+    const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (f && f.name.toLowerCase().endsWith(".vcb")) {
+      ev.preventDefault();
+      loadText(await f.text(), f.name, null);
+    }
+  });
+
+  // 5-Track modal controls
+  el.btnGroup5.addEventListener("click", () => {
+    g5Ids = pickGroup5();
+    renderG5Modal();
+    el.g5Modal.classList.add("open");
+  });
+  const closeG5 = () => el.g5Modal.classList.remove("open");
+  el.g5Close.addEventListener("click", closeG5);
+  el.g5Cancel.addEventListener("click", closeG5);
+  el.g5Skip.addEventListener("click", () => { g5Ids = pickGroup5(); renderG5Modal(); });
+  el.g5Apply.addEventListener("click", () => {
+    applyGroup5(g5Ids);
+    g5Ids = pickGroup5();
+    renderG5Modal();
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener("keydown", (ev) => {
+    if (!doc) return;
+    const mod = ev.metaKey || ev.ctrlKey;
+    if (mod && ev.key.toLowerCase() === "z") {
+      ev.preventDefault();
+      if (ev.shiftKey) el.btnRedo.click(); else el.btnUndo.click();
+    } else if (mod && ev.key.toLowerCase() === "s") {
+      ev.preventDefault();
+      saveFile();
+    } else if (ev.altKey && selectedId && activeTab === "ranked") {
+      const r = doc.ranked.indexOf(selectedId) + 1;
+      if (r > 0 && ev.key === "ArrowUp") { ev.preventDefault(); moveTrackToRank(selectedId, r - 1); }
+      if (r > 0 && ev.key === "ArrowDown") { ev.preventDefault(); moveTrackToRank(selectedId, r + 1); }
+    }
+  });
+
+  // Expose parser/serializer for automated verification tests if needed
+  window.__VibraChartEditor = { parseBackupVcb, serializeBackupVcb };
+  render();
+})();
+</script>
+</body>
+</html>
